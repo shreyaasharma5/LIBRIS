@@ -6,10 +6,6 @@ import User from '../models/user.js';
 export const getAllLibraries = asyncHandler(async (req, res) => {
     const libraries = await Library.find().populate('librarian', 'name email');
   
-    if (!libraries || libraries.length === 0) {
-      res.status(404);
-      throw new Error('No libraries found');
-    }
   
     res.status(200).json({
       success: true,

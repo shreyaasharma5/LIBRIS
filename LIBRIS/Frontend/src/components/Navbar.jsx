@@ -21,7 +21,7 @@ function Navbar({ username }) {
         {/* Logo and brand */}
         <Link to="/home" className="flex items-center gap-2">
           <img src={books} alt="Books Logo" className="h-10" />
-          <span className="text-xl font-semibold text-gray-800">Digi-library!</span>
+          <span className="text-xl font-semibold text-gray-800">Libris</span>
         </Link>
 
         {/* Navigation links */}

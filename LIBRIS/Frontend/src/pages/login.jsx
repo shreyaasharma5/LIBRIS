@@ -1,92 +1,86 @@
 import React, { useState } from "react";
-import axios from "axios";
+import { useNavigate } from "react-router-dom";
+import api from "../api";
 import books from "../assets/books.png";
 
-function SignUp() {
+function Login() {
+  const navigate = useNavigate();
+
+  // State to store form data and error
   const [formData, setFormData] = useState({
-    name: "",
     email: "",
     password: "",
   });
 
   const [error, setError] = useState("");
 
+  // Handle Input Change
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+    setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
+  // Handle Form Submission
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
-
     try {
-      const response = await axios.post(
-        "http://localhost:3000/api/auth/register",
-        formData,
-        {
-          headers: {
-            "Content-Type": "application/json",
-          },
+      // Call API
+      const response = await api.post("/api/auth/login", formData, {
+        headers:{
+          "Content-Type":"application/json"
         }
-      );
+      });
+      console.log(response.data)
 
-      console.log("Signup response:", response.data);
+      // Check if login was successful
+      if (response.data.token) {
+        console.log("Ek jhaat bhar error nahi aaya");
+        const { token, role, name, assignedLibrary } = response.data;
+        // const assignedLibraryString = response.data.assignedLibrary.toString();
 
-      alert("Account created successfully! Please login.");
+        localStorage.setItem("token", token);
+        localStorage.setItem("userRole", role);
+        localStorage.setItem("username", name);
+      
+       if(assignedLibrary){
+        localStorage.setItem("assignedLibrary", assignedLibrary);
+       }
+        
+        
 
-      window.location.href = "/";
+        // Redirect based on user role
+        if (role === "student") {
+          navigate("/home");
+        } else if (role === "librarian") {
+          navigate("/library-dashboard");
+        } else if (role === "admin") {
+          navigate("/admin-dashboard");
+        } else {
+          setError("Invalid role. Please contact support.");
+        }
+      } else {
+        console.log('Ek jhaat bhar error aaya')
+        setError(response.data.message );
+      }
     } catch (err) {
-      console.error("Signup error:", err);
-
-      setError(
-        err.response?.data?.message ||
-          "Error connecting to the server. Please try again later."
-      );
+      setError("Error connecting to the server. Please try again later.");
     }
   };
 
   return (
     <div className="flex h-screen bg-slate-900">
-
       {/* Left Section - Form */}
       <div className="w-1/2 flex justify-center items-center">
         <div className="bg-white p-8 pt-2 rounded-lg shadow-lg w-96">
-
-          {/* Logo + Title */}
           <div className="flex justify-center items-center mb-4">
-            <img
-              className="h-18"
-              src={books}
-              alt="Books"
-            />
-            <h1 className="text-2xl font-semibold text-gray-800">
-              Digi-Library
-            </h1>
+            <img className="h-18" src={books} alt="Books" />
+            <h1 className="text-2xl font-semibold text-gray-800">LIBRIS</h1>
           </div>
 
           {/* Error Message */}
-          {error && (
-            <p className="text-red-500 mb-4 text-center">
-              {error}
-            </p>
-          )}
+          {error && <p className="text-red-500 mb-4 text-center">{error}</p>}
 
-          {/* Signup Form */}
+          {/* Login Form */}
           <form onSubmit={handleSubmit}>
-
-            <input
-              type="text"
-              name="name"
-              placeholder="Enter Name"
-              value={formData.name}
-              onChange={handleChange}
-              className="w-full p-3 mb-4 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-            />
-
             <input
               type="email"
               name="email"
@@ -96,7 +90,6 @@ function SignUp() {
               className="w-full p-3 mb-4 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               required
             />
-
             <input
               type="password"
               name="password"
@@ -106,27 +99,21 @@ function SignUp() {
               className="w-full p-3 mb-4 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               required
             />
-
             <button
               type="submit"
               className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition duration-300"
             >
-              Sign Up
+              Login
             </button>
-
           </form>
 
-          {/* Login Link */}
+          {/* Sign Up Link */}
           <p className="text-sm text-gray-600 mt-4 text-center">
-            Already have an account?{" "}
-            <a
-              href="/"
-              className="text-blue-500 hover:underline"
-            >
-              Login
+            Don’t have an account?{" "}
+            <a href="/signup" className="text-blue-500 hover:underline">
+              Sign Up
             </a>
           </p>
-
         </div>
       </div>
 
@@ -138,9 +125,8 @@ function SignUp() {
           alt="Background"
         />
       </div>
-
     </div>
   );
 }
 
-export default SignUp;
+export default Login;

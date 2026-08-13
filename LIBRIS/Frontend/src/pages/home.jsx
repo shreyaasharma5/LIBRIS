@@ -82,7 +82,7 @@ function Home() {
         {/* Hero Section */}
         <div className="text-center mb-16">
           <h1 className="text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-purple-600 to-pink-600 mb-6">
-            Welcome to DIGI-LIBRARY!
+            Welcome to LIBRIS!
           </h1>
           <p className="text-gray-600 text-xl mb-8 max-w-2xl mx-auto">
             Your gateway to endless knowledge and literary adventures
