@@ -33,6 +33,53 @@ const userSchema = mongoose.Schema(
         ref: "Book",
       },
     ],
+    externalWishlist: {
+  type: [
+    {
+      externalId: {
+        type: String,
+        required: true,
+      },
+      source: {
+        type: String,
+        required: true,
+      },
+      title: {
+        type: String,
+        required: true,
+      },
+      author: {
+        type: String,
+        default: "Unknown Author",
+      },
+      isbn: {
+        type: String,
+        default: "",
+      },
+      description: {
+        type: String,
+        default: "",
+      },
+      yearOfPublication: {
+        type: Number,
+        default: null,
+      },
+      coverImageUrl: {
+        type: String,
+        default: "",
+      },
+      readUrl: {
+        type: String,
+        default: "",
+      },
+      infoUrl: {
+        type: String,
+        default: "",
+      },
+    },
+  ],
+  default: [],
+},
     pendingBorrowRequests: [
       {
         book: {
