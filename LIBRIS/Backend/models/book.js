@@ -1,3 +1,4 @@
+
 import mongoose from 'mongoose';
 
 const BookSchema = new mongoose.Schema(
@@ -30,6 +31,24 @@ const BookSchema = new mongoose.Schema(
       required: true,
     },
     coverImageUrl: {
+      type: String,
+    },
+    rating: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5,
+    },
+
+    isMustRead: {
+  type: Boolean,
+  default: false,
+    },
+    readUrl: { 
+      type: String,
+    },
+
+    infoUrl: {
       type: String,
     },
     quantity: {
@@ -71,6 +90,6 @@ const BookSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-const Book = mongoose.models.Book || mongoose.model('Book', BookSchema);
+export default mongoose.models.Book || mongoose.model("Book", BookSchema);
 
-export default Book;
+

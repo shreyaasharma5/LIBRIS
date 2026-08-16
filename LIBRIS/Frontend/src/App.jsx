@@ -7,6 +7,7 @@ import LibraryDashboard from './pages/library-dashboard';
 import AdminDashboard from './pages/admin-dashboard';
 import LibraryDetails from './pages/library-details';
 import BookDetails from './pages/book-details';
+import Books from './pages/book';
 import Wishlist from './pages/wishlist';
 import History from './pages/history';
 import Status from './pages/status';
@@ -20,6 +21,7 @@ function App() {
         <Route path="/signup" element={<Signup />} />
         <Route path="/home" element={<Home />} />
         <Route path="/wishlist" element={<Wishlist />} />
+        <Route path="/books" element={<Books />} />
         <Route path="/library-dashboard" element={<LibraryDashboard />} />
         <Route path="/admin-dashboard" element={<AdminDashboard />} />
         <Route path="/library/:id" element={<LibraryDetails />} />

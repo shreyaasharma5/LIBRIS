@@ -39,7 +39,7 @@ function Navbar({ username }) {
             Wishlist
           </Link>
           <Link
-            to="/history"
+            to="/books"
             className="text-gray-700 hover:text-blue-600 transition duration-300"
           >
             Books

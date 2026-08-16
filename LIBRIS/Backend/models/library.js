@@ -28,5 +28,6 @@ const librarySchema = mongoose.Schema(
   { timestamps: true }
 );
 
-const Library = mongoose.model('Library', librarySchema);
-export default Library;
+export default mongoose.models.Library || mongoose.model("Library", librarySchema);
+
+

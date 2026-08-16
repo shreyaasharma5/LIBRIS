@@ -156,8 +156,17 @@ const BookDetails = () => {
 
           <div className="lg:col-span-6 space-y-6">
             <div className="flex flex-wrap gap-2">
-              <span className="px-3 py-1 text-sm font-medium rounded-full bg-emerald-100 text-emerald-700 flex items-center">
-                <BookOpen className="w-4 h-4 mr-1" /> Available
+              <span
+                className={`px-3 py-1 text-sm font-medium rounded-full flex items-center ${
+                  book.availability === "available" && book.quantity > 0
+                    ? "bg-emerald-100 text-emerald-700"
+                    : "bg-gray-100 text-gray-600"
+                }`}
+              >
+                <BookOpen className="w-4 h-4 mr-1" />
+                {book.availability === "available" && book.quantity > 0
+                  ? `${book.quantity} available`
+                  : "Currently unavailable"}
               </span>
               <span className="px-3 py-1 bg-purple-100 text-purple-700 text-sm font-medium rounded-full flex items-center">
                 <Bookmark className="w-4 h-4 mr-1" /> {book.category}
@@ -174,7 +183,7 @@ const BookDetails = () => {
 
             <div className="flex items-center gap-3 bg-yellow-50 p-3 rounded-lg w-fit">
               <span className="text-yellow-600 flex items-center font-medium">
-                <Star className="w-5 h-5 fill-yellow-500 stroke-yellow-500 mr-1" /> 4.5/5
+                <Star className="w-5 h-5 fill-yellow-500 stroke-yellow-500 mr-1" /> {(book.rating ?? 4.5).toFixed(1)}/5
               </span>
             </div>
 
@@ -187,10 +196,23 @@ const BookDetails = () => {
             <div className="flex flex-wrap gap-4 mt-8">
               <button
                 onClick={handleBorrowRequest}
-                className="bg-gradient-to-r from-pink-600 to-purple-600 text-white px-8 py-3 rounded-full hover:shadow-lg transition-all duration-300 flex items-center font-medium"
+                disabled={book.availability !== "available" || book.quantity <= 0}
+                className="bg-gradient-to-r from-pink-600 to-purple-600 text-white px-8 py-3 rounded-full hover:shadow-lg transition-all duration-300 flex items-center font-medium disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <ShoppingCart className="w-5 h-5 mr-2" /> Borrow Book
               </button>
+
+              {book.readUrl && (
+                <a
+                  href={book.readUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="bg-white border-2 border-purple-200 text-gray-800 px-8 py-3 rounded-full hover:border-purple-400 hover:shadow-lg transition-all duration-300 flex items-center font-medium"
+                >
+                  <BookOpen className="w-5 h-5 mr-2" /> Read Now
+                </a>
+              )}
+
               <button className="bg-white border-2 border-purple-200 text-gray-800 px-8 py-3 rounded-full hover:border-purple-400 hover:shadow-lg transition-all duration-300 flex items-center font-medium">
                 <RefreshCw className="w-5 h-5 mr-2" /> Return Book
               </button>
