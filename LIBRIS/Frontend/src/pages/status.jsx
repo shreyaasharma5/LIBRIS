@@ -1,19 +1,18 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  BookOpen,
-  Clock3,
-  CheckCircle2,
-  XCircle,
   AlertCircle,
-  CalendarDays,
-  RotateCcw,
-  Library,
-  TrendingUp,
-  History,
-  Sparkles,
   ArrowRight,
-  Wallet,
+  BookOpen,
   BookMarked,
+  CalendarDays,
+  CheckCircle2,
+  Clock3,
+  History,
+  Library,
+  RotateCcw,
+  Sparkles,
+  TrendingUp,
+  XCircle,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 
@@ -27,19 +26,24 @@ const Status = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const username =
-    localStorage.getItem("username") || "User";
+  const username = localStorage.getItem("username") || "User";
+
+  // =========================================================
+  // LOAD STATUS DATA
+  // =========================================================
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchStatusData = async () => {
       try {
-        const token =
-          localStorage.getItem("token");
+        setLoading(true);
+        setError("");
+
+        const token = localStorage.getItem("token");
 
         if (!token) {
-          throw new Error(
-            "Authentication required"
-          );
+          throw new Error("Authentication required");
         }
 
         const headers = {
@@ -49,29 +53,26 @@ const Status = () => {
 
         const [requestsResponse, booksResponse] =
           await Promise.all([
-            fetch(
-              `${API}/api/request/status`,
-              {
-                method: "GET",
-                headers,
-              }
-            ),
+            fetch(`${API}/api/request/status`, {
+              method: "GET",
+              headers,
+            }),
 
-            fetch(
-              `${API}/api/request/mybooks`,
-              {
-                method: "GET",
-                headers,
-              }
-            ),
+            fetch(`${API}/api/request/mybooks`, {
+              method: "GET",
+              headers,
+            }),
           ]);
 
-        if (
-          !requestsResponse.ok ||
-          !booksResponse.ok
-        ) {
+        if (!requestsResponse.ok) {
           throw new Error(
-            "Failed to load your library status"
+            "Unable to load request status"
+          );
+        }
+
+        if (!booksResponse.ok) {
+          throw new Error(
+            "Unable to load borrowing history"
           );
         }
 
@@ -81,10 +82,10 @@ const Status = () => {
         const booksData =
           await booksResponse.json();
 
+        if (cancelled) return;
+
         setRequests(
-          Array.isArray(
-            requestsData.requests
-          )
+          Array.isArray(requestsData.requests)
             ? requestsData.requests
             : []
         );
@@ -110,32 +111,42 @@ const Status = () => {
           err
         );
 
-        setError(
-          "Unable to load your library activity."
-        );
+        if (!cancelled) {
+          setError(
+            err?.message ===
+              "Authentication required"
+              ? "Please log in again to view your library activity."
+              : "Unable to load your library activity. Please try again."
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     fetchStatusData();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  // =========================================================
+  // HELPERS
+  // =========================================================
 
   const formatDate = (date) => {
     if (!date) return "—";
 
-    const parsedDate =
-      new Date(date);
+    const parsed = new Date(date);
 
-    if (
-      Number.isNaN(
-        parsedDate.getTime()
-      )
-    ) {
+    if (Number.isNaN(parsed.getTime())) {
       return "—";
     }
 
-    return parsedDate.toLocaleDateString(
+    return parsed.toLocaleDateString(
       "en-IN",
       {
         day: "numeric",
@@ -148,18 +159,13 @@ const Status = () => {
   const formatShortDate = (date) => {
     if (!date) return "—";
 
-    const parsedDate =
-      new Date(date);
+    const parsed = new Date(date);
 
-    if (
-      Number.isNaN(
-        parsedDate.getTime()
-      )
-    ) {
+    if (Number.isNaN(parsed.getTime())) {
       return "—";
     }
 
-    return parsedDate.toLocaleDateString(
+    return parsed.toLocaleDateString(
       "en-IN",
       {
         day: "numeric",
@@ -171,22 +177,14 @@ const Status = () => {
   const getDaysRemaining = (dueDate) => {
     if (!dueDate) return null;
 
-    const due =
-      new Date(dueDate);
+    const due = new Date(dueDate);
 
-    if (
-      Number.isNaN(
-        due.getTime()
-      )
-    ) {
+    if (Number.isNaN(due.getTime())) {
       return null;
     }
 
-    const now = new Date();
-
     const difference =
-      due.getTime() -
-      now.getTime();
+      due.getTime() - Date.now();
 
     return Math.ceil(
       difference /
@@ -194,87 +192,92 @@ const Status = () => {
     );
   };
 
-  const getStatusStyle = (status) => {
-    switch (
-      String(status || "").toLowerCase()
-    ) {
-      case "approved":
-        return {
-          className:
-            "bg-emerald-50 text-emerald-700 border-emerald-200",
-          icon: CheckCircle2,
-        };
+  // =========================================================
+  // NORMALIZE REQUESTS
+  // =========================================================
 
-      case "denied":
-        return {
-          className:
-            "bg-rose-50 text-rose-700 border-rose-200",
-          icon: XCircle,
-        };
+  const normalizedRequests = useMemo(
+    () =>
+      requests.map((request) => ({
+        ...request,
+        status: String(
+          request.status || "pending"
+        ).toLowerCase(),
+      })),
+    [requests]
+  );
 
-      default:
-        return {
-          className:
-            "bg-amber-50 text-amber-700 border-amber-200",
-          icon: Clock3,
-        };
-    }
-  };
+  const pendingRequests =
+    normalizedRequests.filter(
+      (request) =>
+        request.status === "pending"
+    );
 
-  const totalFine = useMemo(() => {
+  const deniedRequests =
+    normalizedRequests.filter(
+      (request) =>
+        request.status === "denied"
+    );
+
+  /*
+    IMPORTANT:
+
+    /api/request/status represents pending request data.
+
+    Once a librarian approves a request,
+    the backend moves the book into the
+    currently borrowed collection.
+
+    Therefore we DO NOT calculate "approved"
+    by looking for approved requests here.
+
+    currentlyBorrowing is the reliable source
+    for books that have actually been approved.
+  */
+
+  const activeLoans =
+    currentlyBorrowing.length;
+
+  const returnedBooks =
+    previouslyBorrowed.length;
+
+  const totalTrackedBooks =
+    activeLoans + returnedBooks;
+
+  // =========================================================
+  // FINES
+  // =========================================================
+
+  const totalFines = useMemo(() => {
     return previouslyBorrowed.reduce(
-      (total, book) =>
-        total +
-        (Number(
-          book.finePaid
-        ) || 0),
+      (sum, book) =>
+        sum +
+        (Number(book.finePaid) || 0),
       0
     );
   }, [previouslyBorrowed]);
 
-  const approvedRequests =
-    requests.filter(
-      (request) =>
-        request.status ===
-        "approved"
-    ).length;
+  // =========================================================
+  // NEXT DUE BOOK
+  // =========================================================
 
-  const pendingRequests =
-    requests.filter(
-      (request) =>
-        request.status ===
-          "pending" ||
-        !request.status
-    ).length;
-
-  const deniedRequests =
-    requests.filter(
-      (request) =>
-        request.status ===
-        "denied"
-    ).length;
-
-  const booksRead =
-    previouslyBorrowed.length;
-
-  const totalLibraryBooks =
-    currentlyBorrowing.length +
-    previouslyBorrowed.length;
-
-  const nearestDueBook =
-    [...currentlyBorrowing]
-      .filter(
-        (book) => book.dueDate
-      )
-      .sort(
-        (a, b) =>
-          new Date(
-            a.dueDate
-          ) -
-          new Date(
-            b.dueDate
-          )
-      )[0];
+  const nearestDueBook = useMemo(() => {
+    return (
+      [...currentlyBorrowing]
+        .filter(
+          (book) => book.dueDate
+        )
+        .sort(
+          (a, b) =>
+            new Date(
+              a.dueDate
+            ).getTime() -
+            new Date(
+              b.dueDate
+            ).getTime()
+        )[0] || null
+    );
+  }, [currentlyBorrowing]);
 
   const nearestDueDays =
     nearestDueBook
@@ -283,65 +286,98 @@ const Status = () => {
         )
       : null;
 
+  // =========================================================
+  // ACTIVITY TIMELINE
+  // =========================================================
+
   const activity = useMemo(() => {
     const events = [];
 
+    // Currently borrowed
     currentlyBorrowing.forEach(
       (book) => {
+        if (!book.borrowedAt) return;
+
         events.push({
-          type: "borrowed",
-          title:
-            book.title,
-          author:
-            book.author,
-          date:
-            book.borrowedAt,
-          icon: BookOpen,
-          iconClass:
-            "bg-purple-100 text-purple-600",
+          id: `borrowed-${book.bookId}-${book.borrowedAt}`,
+
+          title: book.title,
+
+          author: book.author,
+
+          date: book.borrowedAt,
+
           description:
             "Currently borrowing",
+
+          icon: BookOpen,
+
+          iconClass:
+            "bg-purple-100 text-purple-600",
         });
       }
     );
 
+    // Previously borrowed / returned
     previouslyBorrowed.forEach(
       (book) => {
+        if (!book.returnedAt) return;
+
         events.push({
-          type: "returned",
-          title:
-            book.title,
-          author:
-            book.author,
-          date:
-            book.returnedAt,
-          icon: RotateCcw,
-          iconClass:
-            "bg-emerald-100 text-emerald-600",
+          id: `returned-${book.bookId}-${book.returnedAt}`,
+
+          title: book.title,
+
+          author: book.author,
+
+          date: book.returnedAt,
+
           description:
             "Book returned",
+
+          icon: RotateCcw,
+
+          iconClass:
+            "bg-emerald-100 text-emerald-600",
         });
       }
     );
 
-    requests.forEach(
-      (request) => {
+    // Requests
+    normalizedRequests.forEach(
+      (request, index) => {
+        if (!request.requestedAt) return;
+
         events.push({
-          type: "request",
+          id: `request-${request.bookTitle}-${request.requestedAt}-${index}`,
+
           title:
-            request.bookTitle,
+            request.bookTitle ||
+            "Book request",
+
           author:
             request.author,
+
           date:
             request.requestedAt,
-          icon: Library,
-          iconClass:
-            "bg-pink-100 text-pink-600",
+
           description:
-            `Borrow request • ${
-              request.status ||
-              "pending"
-            }`,
+            request.status ===
+            "denied"
+              ? "Borrow request denied"
+              : "Borrow request submitted",
+
+          icon:
+            request.status ===
+            "denied"
+              ? XCircle
+              : Library,
+
+          iconClass:
+            request.status ===
+            "denied"
+              ? "bg-rose-100 text-rose-600"
+              : "bg-amber-100 text-amber-600",
         });
       }
     );
@@ -352,15 +388,51 @@ const Status = () => {
       )
       .sort(
         (a, b) =>
-          new Date(b.date) -
-          new Date(a.date)
+          new Date(
+            b.date
+          ).getTime() -
+          new Date(
+            a.date
+          ).getTime()
       )
       .slice(0, 8);
   }, [
     currentlyBorrowing,
     previouslyBorrowed,
-    requests,
+    normalizedRequests,
   ]);
+
+  // =========================================================
+  // REQUEST STYLE
+  // =========================================================
+
+  const getRequestStyle = (
+    status
+  ) => {
+    if (status === "denied") {
+      return {
+        label: "DENIED",
+
+        classes:
+          "bg-rose-50 text-rose-700 border-rose-200",
+
+        icon: XCircle,
+      };
+    }
+
+    return {
+      label: "PENDING",
+
+      classes:
+        "bg-amber-50 text-amber-700 border-amber-200",
+
+      icon: Clock3,
+    };
+  };
+
+  // =========================================================
+  // LOADING
+  // =========================================================
 
   if (loading) {
     return (
@@ -369,126 +441,338 @@ const Status = () => {
           username={username}
         />
 
-        <div className="min-h-[80vh] flex items-center justify-center">
+        <div className="min-h-[80vh] flex items-center justify-center px-6">
           <div className="text-center">
+
             <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-purple-600 to-pink-600 flex items-center justify-center shadow-xl animate-pulse">
               <BookOpen className="w-7 h-7 text-white" />
             </div>
 
             <p className="mt-5 text-gray-500 font-medium">
-              Loading your reading life...
+              Loading your library...
             </p>
+
           </div>
         </div>
       </div>
     );
   }
 
+  // =========================================================
+  // PAGE
+  // =========================================================
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-purple-50/40 to-pink-50">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-purple-50/30 to-pink-50/50">
+
       <Navbar
         username={username}
       />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-10">
 
-        {/* =====================================================
+        {/* ===================================================
             HERO
-        ===================================================== */}
+        =================================================== */}
 
-        <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-purple-700 via-violet-700 to-pink-600 p-8 md:p-10 text-white shadow-2xl mb-8">
+        <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-purple-700 via-violet-700 to-pink-600 p-7 md:p-10 text-white shadow-2xl">
 
-          <div className="absolute -top-24 -right-20 w-72 h-72 bg-white/10 rounded-full blur-3xl" />
-          <div className="absolute -bottom-32 -left-20 w-80 h-80 bg-pink-300/10 rounded-full blur-3xl" />
+          <div className="absolute -top-28 -right-20 w-80 h-80 rounded-full bg-white/10 blur-3xl" />
+
+          <div className="absolute -bottom-36 -left-20 w-96 h-96 rounded-full bg-pink-300/10 blur-3xl" />
 
           <div className="relative">
 
             <div className="flex items-center gap-2 text-white/80 text-sm font-medium mb-4">
+
               <Sparkles className="w-4 h-4" />
+
               Your personal library space
+
             </div>
 
-            <h1 className="text-3xl md:text-5xl font-bold tracking-tight">
-              Your Reading Life
-            </h1>
+            <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
 
-            <p className="mt-3 text-white/75 max-w-2xl text-base md:text-lg">
-              Keep track of the books you're
-              borrowing, returning, discovering
-              and building your reading journey
-              around.
-            </p>
+              <div>
+
+                <h1 className="text-3xl md:text-5xl font-bold tracking-tight">
+                  Your Reading Life
+                </h1>
+
+                <p className="mt-3 text-white/75 max-w-2xl text-base md:text-lg">
+                  A live view of your borrowing requests,
+                  active books, returns, and library journey.
+                </p>
+
+              </div>
+
+              {nearestDueBook && (
+                <div className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md px-5 py-4 min-w-[220px]">
+
+                  <p className="text-xs uppercase tracking-wider text-white/60">
+                    Next due
+                  </p>
+
+                  <p className="font-semibold mt-1 truncate">
+                    {nearestDueBook.title}
+                  </p>
+
+                  <p className="text-sm text-white/70 mt-1">
+
+                    {nearestDueDays < 0
+                      ? `${Math.abs(
+                          nearestDueDays
+                        )} day${
+                          Math.abs(
+                            nearestDueDays
+                          ) === 1
+                            ? ""
+                            : "s"
+                        } overdue`
+
+                      : nearestDueDays ===
+                        0
+                      ? "Due today"
+
+                      : `${nearestDueDays} day${
+                          nearestDueDays ===
+                          1
+                            ? ""
+                            : "s"
+                        } remaining`}
+
+                  </p>
+
+                </div>
+              )}
+
+            </div>
+
+            {/* STATS */}
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mt-8">
 
-              <div className="rounded-2xl bg-white/10 border border-white/10 backdrop-blur-md p-4">
-                <BookOpen className="w-5 h-5 text-white/80 mb-3" />
-                <p className="text-2xl font-bold">
-                  {booksRead}
-                </p>
-                <p className="text-xs text-white/65 mt-1">
-                  Books returned
-                </p>
-              </div>
+              {/* ACTIVE */}
 
               <div className="rounded-2xl bg-white/10 border border-white/10 backdrop-blur-md p-4">
+
                 <BookMarked className="w-5 h-5 text-white/80 mb-3" />
+
                 <p className="text-2xl font-bold">
-                  {
-                    currentlyBorrowing.length
-                  }
+                  {activeLoans}
                 </p>
+
                 <p className="text-xs text-white/65 mt-1">
                   Currently borrowing
                 </p>
+
               </div>
 
+              {/* PENDING */}
+
               <div className="rounded-2xl bg-white/10 border border-white/10 backdrop-blur-md p-4">
+
                 <Clock3 className="w-5 h-5 text-white/80 mb-3" />
+
                 <p className="text-2xl font-bold">
-                  {pendingRequests}
+                  {pendingRequests.length}
                 </p>
+
                 <p className="text-xs text-white/65 mt-1">
                   Pending requests
                 </p>
+
               </div>
 
+              {/* RETURNED */}
+
               <div className="rounded-2xl bg-white/10 border border-white/10 backdrop-blur-md p-4">
-                <TrendingUp className="w-5 h-5 text-white/80 mb-3" />
+
+                <RotateCcw className="w-5 h-5 text-white/80 mb-3" />
+
                 <p className="text-2xl font-bold">
-                  {totalLibraryBooks}
+                  {returnedBooks}
                 </p>
+
                 <p className="text-xs text-white/65 mt-1">
-                  Total activity
+                  Books returned
                 </p>
+
+              </div>
+
+              {/* TOTAL */}
+
+              <div className="rounded-2xl bg-white/10 border border-white/10 backdrop-blur-md p-4">
+
+                <TrendingUp className="w-5 h-5 text-white/80 mb-3" />
+
+                <p className="text-2xl font-bold">
+                  {totalTrackedBooks}
+                </p>
+
+                <p className="text-xs text-white/65 mt-1">
+                  Books tracked
+                </p>
+
               </div>
 
             </div>
+
           </div>
+
         </section>
 
-        {/* =====================================================
+        {/* ===================================================
             ERROR
-        ===================================================== */}
+        =================================================== */}
 
         {error && (
-          <div className="mb-8 flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-700">
-            <AlertCircle className="w-5 h-5 flex-shrink-0" />
+          <div className="mt-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-700">
 
-            <p>
-              {error}
-            </p>
+            <AlertCircle className="w-5 h-5 mt-0.5 flex-shrink-0" />
+
+            <div>
+
+              <p className="font-semibold">
+                Something went wrong
+              </p>
+
+              <p className="text-sm mt-1">
+                {error}
+              </p>
+
+            </div>
+
           </div>
         )}
 
-        {/* =====================================================
-            CURRENTLY BORROWING
-        ===================================================== */}
+        {/* ===================================================
+            RECENT ACTIVITY
+        =================================================== */}
 
-        <section className="mb-10">
+        <section className="mt-10">
 
           <div className="flex items-end justify-between mb-5">
+
             <div>
+
+              <p className="text-sm font-semibold text-emerald-600 uppercase tracking-wider">
+                Your journey
+              </p>
+
+              <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mt-1">
+                Recent Library Activity
+              </h2>
+
+            </div>
+
+            <History className="hidden sm:block w-7 h-7 text-gray-300" />
+
+          </div>
+
+          <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6 md:p-7">
+
+            {activity.length === 0 ? (
+
+              <div className="py-10 text-center">
+
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 flex items-center justify-center">
+
+                  <History className="w-7 h-7 text-emerald-500" />
+
+                </div>
+
+                <h3 className="mt-4 text-lg font-bold text-gray-900">
+                  Your library journey starts here
+                </h3>
+
+                <p className="mt-2 text-gray-500 max-w-lg mx-auto">
+                  Borrowing requests, active loans,
+                  and returned books will appear here
+                  automatically as you use LIBRIS.
+                </p>
+
+              </div>
+
+            ) : (
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
+
+                {activity.map(
+                  (event) => {
+
+                    const Icon =
+                      event.icon;
+
+                    return (
+                      <div
+                        key={event.id}
+                        className="relative flex gap-4 py-4 border-b border-gray-100"
+                      >
+
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${event.iconClass}`}
+                        >
+
+                          <Icon className="w-5 h-5" />
+
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+
+                          <div className="flex items-start justify-between gap-3">
+
+                            <div className="min-w-0">
+
+                              <p className="font-semibold text-gray-800 truncate">
+                                {event.title}
+                              </p>
+
+                              {event.author && (
+                                <p className="text-sm text-gray-400 truncate mt-0.5">
+                                  {event.author}
+                                </p>
+                              )}
+
+                            </div>
+
+                            <span className="text-xs text-gray-400 whitespace-nowrap">
+                              {formatShortDate(
+                                event.date
+                              )}
+                            </span>
+
+                          </div>
+
+                          <p className="text-sm text-gray-500 mt-1">
+                            {event.description}
+                          </p>
+
+                        </div>
+
+                      </div>
+                    );
+                  }
+                )}
+
+              </div>
+
+            )}
+
+          </div>
+
+        </section>
+
+        {/* ===================================================
+            CURRENTLY BORROWING
+        =================================================== */}
+
+        <section className="mt-10">
+
+          <div className="flex items-end justify-between mb-5">
+
+            <div>
+
               <p className="text-sm font-semibold text-purple-600 uppercase tracking-wider">
                 Right now
               </p>
@@ -496,40 +780,68 @@ const Status = () => {
               <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mt-1">
                 Currently Borrowing
               </h2>
+
             </div>
 
-            {nearestDueBook && (
+            {activeLoans > 0 && (
               <div className="hidden md:flex items-center gap-2 text-sm text-gray-500">
+
                 <CalendarDays className="w-4 h-4" />
-                Next due{" "}
-                {formatShortDate(
-                  nearestDueBook.dueDate
-                )}
+
+                {activeLoans} active loan
+                {activeLoans === 1
+                  ? ""
+                  : "s"}
+
               </div>
             )}
+
           </div>
 
           {currentlyBorrowing.length === 0 ? (
-            <div className="bg-white border border-gray-100 rounded-3xl p-8 md:p-10 shadow-sm text-center">
+
+            <div className="bg-white border border-gray-100 rounded-3xl p-9 md:p-12 shadow-sm text-center">
+
               <div className="w-16 h-16 mx-auto rounded-2xl bg-purple-50 flex items-center justify-center">
+
                 <BookOpen className="w-8 h-8 text-purple-500" />
+
               </div>
 
               <h3 className="mt-5 text-xl font-bold text-gray-900">
-                Nothing on your reading shelf
+                No approved books yet
               </h3>
 
-              <p className="mt-2 text-gray-500 max-w-md mx-auto">
-                You don't have any books
-                currently borrowed. Your next
-                great read is waiting for you.
+              <p className="mt-2 text-gray-500 max-w-xl mx-auto">
+                If your requests are still pending,
+                that is expected. Once a librarian
+                approves a request, the book will
+                automatically move into your borrowing
+                shelf here.
               </p>
+
+              {pendingRequests.length > 0 && (
+                <div className="inline-flex items-center gap-2 mt-5 rounded-full bg-amber-50 border border-amber-100 px-4 py-2 text-sm font-medium text-amber-700">
+
+                  <Clock3 className="w-4 h-4" />
+
+                  {pendingRequests.length} request
+                  {pendingRequests.length === 1
+                    ? ""
+                    : "s"} waiting for approval
+
+                </div>
+              )}
+
             </div>
+
           ) : (
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
               {currentlyBorrowing.map(
                 (book) => {
+
                   const days =
                     getDaysRemaining(
                       book.dueDate
@@ -541,33 +853,32 @@ const Status = () => {
 
                   return (
                     <div
-                      key={
-                        book.bookId
-                      }
+                      key={`${book.bookId}-${book.borrowedAt}`}
                       className="group bg-white border border-gray-100 rounded-3xl p-6 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
                     >
+
                       <div className="flex gap-5">
 
                         <div className="w-16 h-20 rounded-xl bg-gradient-to-br from-purple-100 to-pink-100 flex items-center justify-center flex-shrink-0">
+
                           <BookOpen className="w-7 h-7 text-purple-600" />
+
                         </div>
 
                         <div className="flex-1 min-w-0">
 
                           <div className="flex items-start justify-between gap-3">
 
-                            <div>
+                            <div className="min-w-0">
+
                               <h3 className="font-bold text-gray-900 text-lg truncate">
-                                {
-                                  book.title
-                                }
+                                {book.title}
                               </h3>
 
-                              <p className="text-sm text-gray-500 mt-1">
-                                {
-                                  book.author
-                                }
+                              <p className="text-sm text-gray-500 mt-1 truncate">
+                                {book.author}
                               </p>
+
                             </div>
 
                             <span
@@ -587,20 +898,25 @@ const Status = () => {
                           <div className="mt-5 grid grid-cols-2 gap-3">
 
                             <div className="rounded-xl bg-gray-50 p-3">
+
                               <p className="text-xs text-gray-400">
                                 Borrowed
                               </p>
+
                               <p className="text-sm font-semibold text-gray-700 mt-1">
                                 {formatShortDate(
                                   book.borrowedAt
                                 )}
                               </p>
+
                             </div>
 
                             <div className="rounded-xl bg-gray-50 p-3">
+
                               <p className="text-xs text-gray-400">
                                 Due date
                               </p>
+
                               <p
                                 className={`text-sm font-semibold mt-1 ${
                                   overdue
@@ -612,12 +928,14 @@ const Status = () => {
                                   book.dueDate
                                 )}
                               </p>
+
                             </div>
 
                           </div>
 
                           {days !== null && (
                             <div className="mt-4 flex items-center gap-2 text-sm">
+
                               <Clock3 className="w-4 h-4 text-purple-500" />
 
                               <span
@@ -627,6 +945,7 @@ const Status = () => {
                                     : "text-gray-500"
                                 }
                               >
+
                                 {overdue
                                   ? `${Math.abs(
                                       days
@@ -637,317 +956,108 @@ const Status = () => {
                                         ? ""
                                         : "s"
                                     } overdue`
-                                  : days ===
-                                    0
+
+                                  : days === 0
                                   ? "Due today"
+
                                   : `${days} day${
-                                      days ===
-                                      1
+                                      days === 1
                                         ? ""
                                         : "s"
                                     } remaining`}
+
                               </span>
+
                             </div>
                           )}
 
                         </div>
+
                       </div>
+
                     </div>
                   );
                 }
               )}
 
             </div>
+
           )}
+
         </section>
 
-        {/* =====================================================
-            TWO COLUMN AREA
-        ===================================================== */}
+        {/* ===================================================
+            REQUESTS
+        =================================================== */}
 
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 mb-10">
+        <section className="mt-10">
 
-          {/* ===================================================
-              ACTIVITY TIMELINE
-          =================================================== */}
-
-          <section className="lg:col-span-3">
-
-            <div className="mb-5">
-              <p className="text-sm font-semibold text-pink-600 uppercase tracking-wider">
-                Your journey
-              </p>
-
-              <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mt-1">
-                Library Activity
-              </h2>
-            </div>
-
-            <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
-
-              {activity.length === 0 ? (
-                <div className="py-12 text-center">
-                  <History className="w-12 h-12 mx-auto text-gray-200" />
-
-                  <p className="mt-4 text-gray-500">
-                    Your library activity will
-                    appear here as you borrow
-                    and return books.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-1">
-
-                  {activity.map(
-                    (event, index) => {
-                      const Icon =
-                        event.icon;
-
-                      return (
-                        <div
-                          key={`${event.type}-${event.title}-${event.date}-${index}`}
-                          className="relative flex gap-4 py-4"
-                        >
-
-                          {index <
-                            activity.length -
-                              1 && (
-                            <div className="absolute left-5 top-14 bottom-0 w-px bg-gray-100" />
-                          )}
-
-                          <div
-                            className={`relative z-10 w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${event.iconClass}`}
-                          >
-                            <Icon className="w-5 h-5" />
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-
-                            <div className="flex items-start justify-between gap-3">
-
-                              <div>
-                                <p className="font-semibold text-gray-800">
-                                  {
-                                    event.title
-                                  }
-                                </p>
-
-                                {event.author && (
-                                  <p className="text-sm text-gray-400 mt-0.5">
-                                    {
-                                      event.author
-                                    }
-                                  </p>
-                                )}
-                              </div>
-
-                              <span className="text-xs text-gray-400 whitespace-nowrap">
-                                {formatShortDate(
-                                  event.date
-                                )}
-                              </span>
-
-                            </div>
-
-                            <p className="text-sm text-gray-500 mt-1">
-                              {
-                                event.description
-                              }
-                            </p>
-
-                          </div>
-                        </div>
-                      );
-                    }
-                  )}
-
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* ===================================================
-              INSIGHTS
-          =================================================== */}
-
-          <section className="lg:col-span-2">
-
-            <div className="mb-5">
-              <p className="text-sm font-semibold text-purple-600 uppercase tracking-wider">
-                At a glance
-              </p>
-
-              <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mt-1">
-                Your Insights
-              </h2>
-            </div>
-
-            <div className="space-y-4">
-
-              <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
-
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-xl bg-purple-50 flex items-center justify-center">
-                    <BookMarked className="w-5 h-5 text-purple-600" />
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-400">
-                      Reading shelf
-                    </p>
-
-                    <p className="text-2xl font-bold text-gray-900">
-                      {
-                        currentlyBorrowing.length
-                      }
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-5 h-2 bg-gray-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-purple-600 to-pink-500 rounded-full"
-                    style={{
-                      width: `${Math.min(
-                        (currentlyBorrowing.length /
-                          5) *
-                          100,
-                        100
-                      )}%`,
-                    }}
-                  />
-                </div>
-
-                <p className="text-xs text-gray-400 mt-2">
-                  {currentlyBorrowing.length >=
-                  5
-                    ? "You've reached the current 5-book borrowing limit."
-                    : `${
-                        5 -
-                        currentlyBorrowing.length
-                      } borrowing slot${
-                        5 -
-                          currentlyBorrowing.length ===
-                        1
-                          ? ""
-                          : "s"
-                      } remaining`}
-                </p>
-
-              </div>
-
-              <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
-
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-xl bg-emerald-50 flex items-center justify-center">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-400">
-                      Books returned
-                    </p>
-
-                    <p className="text-2xl font-bold text-gray-900">
-                      {booksRead}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-sm text-gray-500 mt-4">
-                  Every returned book becomes
-                  part of your library journey.
-                </p>
-
-              </div>
-
-              <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
-
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-xl bg-amber-50 flex items-center justify-center">
-                    <Wallet className="w-5 h-5 text-amber-600" />
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-400">
-                      Fines paid
-                    </p>
-
-                    <p className="text-2xl font-bold text-gray-900">
-                      ₹{totalFine}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-sm text-gray-500 mt-4">
-                  {totalFine === 0
-                    ? "Perfect — no fines recorded."
-                    : "Keep an eye on due dates to avoid future fines."}
-                </p>
-
-              </div>
-
-            </div>
-          </section>
-        </div>
-
-        {/* =====================================================
-            REQUEST STATUS
-        ===================================================== */}
-
-        <section className="mb-10">
-
-          <div className="flex items-end justify-between mb-5">
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-5">
 
             <div>
+
               <p className="text-sm font-semibold text-amber-600 uppercase tracking-wider">
                 Requests
               </p>
 
               <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mt-1">
-                Request Activity
+                Borrowing Requests
               </h2>
+
             </div>
 
-            <div className="hidden sm:flex items-center gap-4 text-sm">
-              <span className="flex items-center gap-1.5 text-amber-600">
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                {pendingRequests} pending
-              </span>
+            <div className="flex flex-wrap items-center gap-3 text-sm">
 
-              <span className="flex items-center gap-1.5 text-emerald-600">
-                <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                {approvedRequests} approved
+              <span className="flex items-center gap-1.5 text-amber-600">
+
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+
+                {pendingRequests.length} pending
+
               </span>
 
               <span className="flex items-center gap-1.5 text-rose-600">
+
                 <span className="w-2 h-2 rounded-full bg-rose-400" />
-                {deniedRequests} denied
+
+                {deniedRequests.length} denied
+
               </span>
+
             </div>
 
           </div>
 
-          {requests.length === 0 ? (
-            <div className="bg-white border border-gray-100 rounded-3xl p-8 text-center shadow-sm">
+          {normalizedRequests.length === 0 ? (
+
+            <div className="bg-white border border-gray-100 rounded-3xl p-9 text-center shadow-sm">
+
               <Library className="w-10 h-10 mx-auto text-gray-200" />
 
-              <p className="mt-4 text-gray-500">
-                No borrowing requests yet.
+              <h3 className="mt-4 font-bold text-gray-900">
+                No borrowing requests
+              </h3>
+
+              <p className="mt-1 text-sm text-gray-500">
+                Your book requests will appear here.
               </p>
+
             </div>
+
           ) : (
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
-              {requests.map(
+              {normalizedRequests.map(
                 (request, index) => {
-                  const status =
-                    getStatusStyle(
+
+                  const style =
+                    getRequestStyle(
                       request.status
                     );
 
                   const StatusIcon =
-                    status.icon;
+                    style.icon;
 
                   return (
                     <div
@@ -960,44 +1070,66 @@ const Status = () => {
                         <div className="min-w-0">
 
                           <h3 className="font-bold text-gray-900 truncate">
-                            {
-                              request.bookTitle
-                            }
+                            {request.bookTitle ||
+                              "Unknown book"}
                           </h3>
 
-                          <p className="text-sm text-gray-500 mt-1">
-                            {
-                              request.author
-                            }
-                          </p>
+                          {request.author && (
+                            <p className="text-sm text-gray-500 mt-1 truncate">
+                              {request.author}
+                            </p>
+                          )}
 
                         </div>
 
                         <div
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold flex-shrink-0 ${status.className}`}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold flex-shrink-0 ${style.classes}`}
                         >
+
                           <StatusIcon className="w-3.5 h-3.5" />
 
-                          {String(
-                            request.status ||
-                              "pending"
-                          ).toUpperCase()}
+                          {style.label}
+
                         </div>
 
                       </div>
 
                       <div className="flex items-center gap-2 text-xs text-gray-400 mt-4">
+
                         <Clock3 className="w-3.5 h-3.5" />
 
                         Requested{" "}
                         {formatDate(
                           request.requestedAt
                         )}
+
                       </div>
 
                       {request.message && (
                         <div className="mt-4 rounded-xl bg-gray-50 px-4 py-3 text-sm text-gray-600">
                           {request.message}
+                        </div>
+                      )}
+
+                      {request.status ===
+                        "pending" && (
+                        <div className="mt-4 flex items-center gap-2 text-xs font-medium text-amber-600">
+
+                          <Clock3 className="w-3.5 h-3.5" />
+
+                          Waiting for librarian approval
+
+                        </div>
+                      )}
+
+                      {request.status ===
+                        "denied" && (
+                        <div className="mt-4 flex items-center gap-2 text-xs font-medium text-rose-600">
+
+                          <XCircle className="w-3.5 h-3.5" />
+
+                          This request was not approved
+
                         </div>
                       )}
 
@@ -1007,25 +1139,29 @@ const Status = () => {
               )}
 
             </div>
+
           )}
+
         </section>
 
-        {/* =====================================================
-            HISTORY
-        ===================================================== */}
+        {/* ===================================================
+            READING HISTORY
+        =================================================== */}
 
-        <section>
+        <section className="mt-10">
 
           <div className="flex items-end justify-between mb-5">
 
             <div>
+
               <p className="text-sm font-semibold text-emerald-600 uppercase tracking-wider">
-                Your shelf
+                Completed
               </p>
 
               <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mt-1">
                 Reading History
               </h2>
+
             </div>
 
             <History className="hidden sm:block w-7 h-7 text-gray-300" />
@@ -1034,26 +1170,35 @@ const Status = () => {
 
           {previouslyBorrowed.length ===
           0 ? (
+
             <div className="bg-white border border-gray-100 rounded-3xl p-10 text-center shadow-sm">
+
               <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-50 flex items-center justify-center">
+
                 <History className="w-8 h-8 text-emerald-500" />
+
               </div>
 
               <h3 className="mt-5 text-xl font-bold text-gray-900">
-                Your reading history starts here
+                No returned books yet
               </h3>
 
-              <p className="mt-2 text-gray-500 max-w-md mx-auto">
-                Books you return will appear
-                here, giving you a simple record
-                of your library journey.
+              <p className="mt-2 text-gray-500 max-w-lg mx-auto">
+                Books that you actually borrow and
+                later return will appear here.
+                Opening an online book does not
+                create borrowing history.
               </p>
+
             </div>
+
           ) : (
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
 
               {previouslyBorrowed.map(
                 (book) => (
+
                   <div
                     key={`${book.bookId}-${book.returnedAt}`}
                     className="group bg-white rounded-3xl border border-gray-100 p-5 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
@@ -1061,38 +1206,36 @@ const Status = () => {
 
                     <div className="flex gap-4">
 
-                      <div className="w-14 h-18 min-h-[72px] rounded-xl bg-gradient-to-br from-emerald-50 to-teal-100 flex items-center justify-center flex-shrink-0">
+                      <div className="w-14 min-h-[72px] rounded-xl bg-gradient-to-br from-emerald-50 to-teal-100 flex items-center justify-center flex-shrink-0">
+
                         <BookOpen className="w-6 h-6 text-emerald-600" />
+
                       </div>
 
                       <div className="min-w-0">
 
                         <h3 className="font-bold text-gray-900 line-clamp-2">
-                          {
-                            book.title
-                          }
+                          {book.title}
                         </h3>
 
                         <p className="text-sm text-gray-500 mt-1 truncate">
-                          {
-                            book.author
-                          }
+                          {book.author}
                         </p>
 
                         {book.category && (
                           <span className="inline-block mt-2 px-2.5 py-1 rounded-full bg-gray-50 text-gray-500 text-xs">
-                            {
-                              book.category
-                            }
+                            {book.category}
                           </span>
                         )}
 
                       </div>
+
                     </div>
 
                     <div className="mt-5 pt-4 border-t border-gray-100 grid grid-cols-2 gap-3">
 
                       <div>
+
                         <p className="text-xs text-gray-400">
                           Borrowed
                         </p>
@@ -1102,9 +1245,11 @@ const Status = () => {
                             book.borrowedAt
                           )}
                         </p>
+
                       </div>
 
                       <div>
+
                         <p className="text-xs text-gray-400">
                           Returned
                         </p>
@@ -1114,6 +1259,7 @@ const Status = () => {
                             book.returnedAt
                           )}
                         </p>
+
                       </div>
 
                     </div>
@@ -1122,35 +1268,160 @@ const Status = () => {
                       book.finePaid
                     ) > 0 && (
                       <div className="mt-4 flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2.5 text-sm">
+
                         <span className="text-amber-700">
                           Fine paid
                         </span>
 
                         <span className="font-bold text-amber-800">
-                          ₹
-                          {
-                            book.finePaid
-                          }
+                          ₹{book.finePaid}
                         </span>
+
                       </div>
                     )}
 
                     <div className="mt-4 flex items-center gap-2 text-xs text-emerald-600 font-medium">
+
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      Completed
+
+                      Returned successfully
+
                     </div>
 
                   </div>
+
                 )
               )}
 
             </div>
+
           )}
+
         </section>
 
-        {/* =====================================================
-            FOOTER INSIGHT
-        ===================================================== */}
+        {/* ===================================================
+            INSIGHTS
+        =================================================== */}
+
+        <section className="mt-10">
+
+          <div className="flex items-end justify-between mb-5">
+
+            <div>
+
+              <p className="text-sm font-semibold text-purple-600 uppercase tracking-wider">
+                At a glance
+              </p>
+
+              <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mt-1">
+                Your Insights
+              </h2>
+
+            </div>
+
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+
+            {/* ACTIVE SHELF */}
+
+            <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
+
+              <div className="w-11 h-11 rounded-xl bg-purple-50 flex items-center justify-center">
+
+                <BookMarked className="w-5 h-5 text-purple-600" />
+
+              </div>
+
+              <p className="text-sm text-gray-400 mt-4">
+                Active shelf
+              </p>
+
+              <p className="text-3xl font-bold text-gray-900 mt-1">
+                {activeLoans}
+              </p>
+
+              <div className="mt-4 h-2 bg-gray-100 rounded-full overflow-hidden">
+
+                <div
+                  className="h-full bg-gradient-to-r from-purple-600 to-pink-500 rounded-full"
+                  style={{
+                    width: `${Math.min(
+                      (activeLoans / 5) *
+                        100,
+                      100
+                    )}%`,
+                  }}
+                />
+
+              </div>
+
+              <p className="text-xs text-gray-400 mt-2">
+                Based on your current borrowing records.
+              </p>
+
+            </div>
+
+            {/* RETURNED */}
+
+            <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
+
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 flex items-center justify-center">
+
+                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+
+              </div>
+
+              <p className="text-sm text-gray-400 mt-4">
+                Books returned
+              </p>
+
+              <p className="text-3xl font-bold text-gray-900 mt-1">
+                {returnedBooks}
+              </p>
+
+              <p className="text-sm text-gray-500 mt-3">
+                Every returned book becomes
+                part of your library journey.
+              </p>
+
+            </div>
+
+            {/* FINES */}
+
+            <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
+
+              <div className="w-11 h-11 rounded-xl bg-amber-50 flex items-center justify-center">
+
+                <TrendingUp className="w-5 h-5 text-amber-600" />
+
+              </div>
+
+              <p className="text-sm text-gray-400 mt-4">
+                Fines paid
+              </p>
+
+              <p className="text-3xl font-bold text-gray-900 mt-1">
+                ₹{totalFines}
+              </p>
+
+              <p className="text-sm text-gray-500 mt-3">
+
+                {totalFines === 0
+                  ? "Perfect — no fines recorded."
+                  : "Keep an eye on due dates to avoid future fines."}
+
+              </p>
+
+            </div>
+
+          </div>
+
+        </section>
+
+        {/* ===================================================
+            FOOTER
+        =================================================== */}
 
         <div className="mt-10 rounded-3xl bg-gradient-to-r from-purple-50 via-white to-pink-50 border border-purple-100 p-6 md:p-8">
 
@@ -1159,36 +1430,44 @@ const Status = () => {
             <div className="flex items-start gap-4">
 
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-600 to-pink-600 flex items-center justify-center flex-shrink-0">
+
                 <Sparkles className="w-6 h-6 text-white" />
+
               </div>
 
               <div>
+
                 <h3 className="font-bold text-gray-900 text-lg">
-                  Keep building your reading journey
+                  Your LIBRIS journey grows with you
                 </h3>
 
                 <p className="text-sm text-gray-500 mt-1 max-w-xl">
-                  Your Status page grows with your
-                  library activity. Borrow, return and
-                  explore books to build your personal
-                  reading history.
+                  Your dashboard uses your real borrowing
+                  requests, active loans, and returned-book
+                  records. Nothing here is fabricated just
+                  to make the page look busy.
                 </p>
+
               </div>
 
             </div>
 
             <div className="flex items-center gap-2 text-purple-600 font-semibold text-sm">
+
               <span>
-                {totalLibraryBooks} activities tracked
+                {totalTrackedBooks} books tracked
               </span>
 
               <ArrowRight className="w-4 h-4" />
+
             </div>
 
           </div>
+
         </div>
 
       </main>
+
     </div>
   );
 };
