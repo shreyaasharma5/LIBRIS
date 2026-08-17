@@ -19,8 +19,10 @@ const API = "http://localhost:5000";
 
 function Home() {
   const username = localStorage.getItem("username") || "User";
+
   const [libraries, setLibraries] = useState([]);
   const [error, setError] = useState("");
+
   const navigate = useNavigate();
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -28,6 +30,7 @@ function Home() {
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
+
   const debounceRef = useRef(null);
 
   useEffect(() => {
@@ -41,7 +44,9 @@ function Home() {
 
       try {
         const response = await axios.get(`${API}/api/libraries`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         });
 
         setLibraries(response.data.libraries || []);
@@ -70,17 +75,42 @@ function Home() {
     try {
       const token = localStorage.getItem("token");
 
-      const response = await axios.get(`${API}/api/books/search/global`, {
-        params: { query: cleanQuery },
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      const response = await axios.get(
+        `${API}/api/books/search/global`,
+        {
+          params: {
+            query: cleanQuery,
+          },
+          headers: token
+            ? {
+                Authorization: `Bearer ${token}`,
+              }
+            : {},
+        }
+      );
 
-      setSearchResults(response.data.books || []);
+      /*
+       * IMPORTANT:
+       * Backend globalSearch returns the books inside `results`,
+       * not `books`.
+       *
+       * Keep `books` as a fallback so this remains compatible
+       * if the response format is changed later.
+       */
+      const results =
+        response.data.results ??
+        response.data.books ??
+        [];
+
+      setSearchResults(Array.isArray(results) ? results : []);
     } catch (err) {
       console.error("Book search failed:", err);
+
       setSearchResults([]);
+
       setSearchError(
-        "Book search is temporarily unavailable. Please try again."
+        err.response?.data?.message ||
+          "Book search is temporarily unavailable. Please try again."
       );
     } finally {
       setLoading(false);
@@ -89,6 +119,7 @@ function Home() {
 
   const handleGlobalSearch = (e) => {
     const value = e.target.value;
+
     setSearchQuery(value);
 
     clearTimeout(debounceRef.current);
@@ -96,6 +127,7 @@ function Home() {
     if (!value.trim()) {
       setSearchResults([]);
       setSearchError("");
+      setLoading(false);
       return;
     }
 
@@ -116,63 +148,68 @@ function Home() {
     setSearchQuery("");
     setSearchResults([]);
     setSearchError("");
+
     clearTimeout(debounceRef.current);
   };
 
   const addToWishlist = async (book) => {
-  const token = localStorage.getItem("token");
+    const token = localStorage.getItem("token");
 
-  if (!token) {
-    alert("Please login first.");
-    return;
-  }
-
-  try {
-    if (book.source === "local") {
-      await axios.post(
-        `${API}/api/wishlist/add`,
-        { bookId: book._id },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-    } else {
-      await axios.post(
-        `${API}/api/wishlist/add`,
-        {
-          externalBook: {
-            externalId: String(book._id),
-            source: book.source,
-            title: book.title,
-            author: book.author,
-            isbn: book.isbn || "",
-            description: book.description || "",
-            yearOfPublication: book.yearOfPublication || null,
-            coverImageUrl: book.coverImageUrl || "",
-            readUrl: book.readUrl || "",
-            infoUrl: book.infoUrl || "",
-          },
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+    if (!token) {
+      alert("Please login first.");
+      return;
     }
 
-    alert("❤️ Book added to your wishlist!");
-  } catch (err) {
-    console.error("Wishlist error:", err);
+    try {
+      if (book.source === "local") {
+        await axios.post(
+          `${API}/api/wishlist/add`,
+          {
+            bookId: book._id,
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+      } else {
+        await axios.post(
+          `${API}/api/wishlist/add`,
+          {
+            externalBook: {
+              externalId: String(book._id),
+              source: book.source,
+              title: book.title,
+              author: book.author,
+              isbn: book.isbn || "",
+              description: book.description || "",
+              yearOfPublication:
+                book.yearOfPublication || null,
+              coverImageUrl:
+                book.coverImageUrl || "",
+              readUrl: book.readUrl || "",
+              infoUrl: book.infoUrl || "",
+            },
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+      }
 
-    alert(
-      err.response?.data?.message ||
-        "Could not add this book to wishlist."
-    );
-  }
-};
+      alert("❤️ Book added to your wishlist!");
+    } catch (err) {
+      console.error("Wishlist error:", err);
+
+      alert(
+        err.response?.data?.message ||
+          "Could not add this book to wishlist."
+      );
+    }
+  };
 
   const openBook = (book) => {
     if (book.source === "local") {
@@ -183,7 +220,11 @@ function Home() {
     const target = book.readUrl || book.infoUrl;
 
     if (target) {
-      window.open(target, "_blank", "noopener,noreferrer");
+      window.open(
+        target,
+        "_blank",
+        "noopener,noreferrer"
+      );
     }
   };
 
@@ -216,8 +257,12 @@ function Home() {
             className="group relative inline-flex items-center px-8 py-4 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold rounded-full overflow-hidden shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
           >
             <span className="absolute inset-0 bg-white/20 group-hover:bg-white/30 transition-all duration-300" />
+
             <Search className="w-6 h-6 mr-3" />
-            <span className="relative">Explore Our Collection</span>
+
+            <span className="relative">
+              Explore Our Collection
+            </span>
           </button>
         </div>
 
@@ -225,7 +270,9 @@ function Home() {
           {libraries.map((library) => (
             <div
               key={library._id}
-              onClick={() => handleCardClick(library._id)}
+              onClick={() =>
+                handleCardClick(library._id)
+              }
               className="group bg-white backdrop-blur-lg bg-opacity-70 p-8 rounded-2xl shadow-lg hover:shadow-2xl transform hover:-translate-y-2 transition-all duration-300 cursor-pointer border border-transparent hover:border-purple-100"
             >
               <div className="flex items-center mb-4">
@@ -281,6 +328,7 @@ function Home() {
 
               <div className="flex items-center gap-2 text-white/80 text-sm mt-3">
                 <Sparkles className="w-4 h-4" />
+
                 <span>
                   Search LIBRIS + Open Library + Google Books
                 </span>
@@ -291,11 +339,15 @@ function Home() {
               {loading ? (
                 <div className="flex flex-col items-center justify-center py-16">
                   <div className="animate-spin rounded-full h-12 w-12 border-4 border-purple-500 border-t-transparent" />
-                  <p className="mt-4 text-gray-500">Finding books...</p>
+
+                  <p className="mt-4 text-gray-500">
+                    Finding books...
+                  </p>
                 </div>
               ) : searchError ? (
                 <div className="text-center py-14">
                   <BookOpen className="w-14 h-14 mx-auto mb-4 text-red-300" />
+
                   <p className="text-lg font-medium text-gray-700">
                     {searchError}
                   </p>
@@ -305,18 +357,23 @@ function Home() {
                   <div className="w-20 h-20 mx-auto mb-5 rounded-3xl bg-gradient-to-br from-purple-100 to-pink-100 flex items-center justify-center">
                     <Search className="w-9 h-9 text-purple-600" />
                   </div>
+
                   <h3 className="text-xl font-bold text-gray-800">
                     Find your next book
                   </h3>
+
                   <p className="text-gray-500 mt-2">
                     Search by title, author, ISBN or subject.
                   </p>
                 </div>
               ) : searchResults.length > 0 ? (
                 <div className="space-y-4">
-                  {searchResults.map((book) => (
+                  {searchResults.map((book, index) => (
                     <div
-                      key={book._id}
+                      key={
+                        book._id ||
+                        `${book.source}-${book.title}-${book.author}-${index}`
+                      }
                       className="flex flex-col sm:flex-row gap-5 p-4 rounded-2xl border border-gray-100 hover:border-purple-200 hover:bg-purple-50/60 transition-all group"
                     >
                       <img
@@ -374,24 +431,30 @@ function Home() {
                           </p>
                         )}
 
-                        {book.source === "local" && book.library && (
-                          <p className="text-sm text-gray-500 mt-2">
-                            Library: {book.library.name}
-                          </p>
-                        )}
-                         <div className="flex flex-wrap gap-3 mt-4">
-                            <button
-                            onClick={() => addToWishlist(book)}
-                             className="inline-flex items-center px-4 py-2 rounded-xl border border-pink-200 text-pink-600 font-semibold hover:bg-pink-50 transition-all"
-                             >
-                              <Heart className="w-4 h-4 mr-2" />
-                              Wishlist
-                              </button>
-                              <button
-                              onClick={() => openBook(book)}
-                              className="inline-flex items-center px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold hover:shadow-lg transition-all"
-                              >
+                        {book.source === "local" &&
+                          book.library && (
+                            <p className="text-sm text-gray-500 mt-2">
+                              Library: {book.library.name}
+                            </p>
+                          )}
 
+                        <div className="flex flex-wrap gap-3 mt-4">
+                          <button
+                            onClick={() =>
+                              addToWishlist(book)
+                            }
+                            className="inline-flex items-center px-4 py-2 rounded-xl border border-pink-200 text-pink-600 font-semibold hover:bg-pink-50 transition-all"
+                          >
+                            <Heart className="w-4 h-4 mr-2" />
+                            Wishlist
+                          </button>
+
+                          <button
+                            onClick={() =>
+                              openBook(book)
+                            }
+                            className="inline-flex items-center px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold hover:shadow-lg transition-all"
+                          >
                             {book.source === "local" ? (
                               <>
                                 <BookOpen className="w-4 h-4 mr-2" />
@@ -407,17 +470,18 @@ function Home() {
                             )}
                           </button>
 
-                          {book.source !== "local" && book.infoUrl && (
-                            <a
-                              href={book.infoUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center px-4 py-2 rounded-xl border border-purple-200 text-purple-700 font-semibold hover:bg-purple-50"
-                            >
-                              <ExternalLink className="w-4 h-4 mr-2" />
-                              Details
-                            </a>
-                          )}
+                          {book.source !== "local" &&
+                            book.infoUrl && (
+                              <a
+                                href={book.infoUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center px-4 py-2 rounded-xl border border-purple-200 text-purple-700 font-semibold hover:bg-purple-50"
+                              >
+                                <ExternalLink className="w-4 h-4 mr-2" />
+                                Details
+                              </a>
+                            )}
                         </div>
                       </div>
                     </div>
@@ -426,9 +490,11 @@ function Home() {
               ) : (
                 <div className="text-center py-14">
                   <BookOpen className="w-16 h-16 mx-auto mb-4 text-gray-300" />
+
                   <h3 className="text-xl font-semibold text-gray-700">
                     No results found
                   </h3>
+
                   <p className="text-gray-500 mt-2">
                     Try the title, author name, ISBN, or a shorter search.
                   </p>

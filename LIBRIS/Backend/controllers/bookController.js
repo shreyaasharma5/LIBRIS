@@ -11,55 +11,54 @@ import User from "../models/user.js";
 const OPEN_LIBRARY_FIELDS =
   "key,title,author_name,cover_i,first_publish_year,isbn,edition_key,has_fulltext,public_scan_b,ia,subject";
 
-const safeArray = (value) => (Array.isArray(value) ? value : []);
+const safeArray = (value) =>
+  Array.isArray(value) ? value : [];
 
-// ------------------------------------------------------------
-// COVER IMAGE HELPER
-// ------------------------------------------------------------
-// If a book does not have a stored coverImageUrl, we create
-// a permanent fallback using its ISBN.
-//
-// This means old books and newly-added books can still display
-// covers without manually entering cover URLs.
-// ------------------------------------------------------------
+// ============================================================
+// COVER IMAGE HELPERS
+// ============================================================
 
 const getCoverUrl = (book) => {
-  if (book?.coverImageUrl && String(book.coverImageUrl).trim()) {
-    return book.coverImageUrl;
-  }
+  const url = String(book?.coverImageUrl || "").trim();
 
-  if (book?.isbn) {
-    const cleanIsbn = String(book.isbn).replace(/[^0-9Xx]/g, "");
+  if (!url) return null;
 
-    if (cleanIsbn) {
-      return `https://covers.openlibrary.org/isbn/${cleanIsbn}-L.jpg`;
-    }
-  }
+  if (!/^https?:\/\//i.test(url)) return null;
 
-  return null;
+  return url;
 };
 
-// ------------------------------------------------------------
+// ============================================================
 // NORMALIZE LOCAL BOOK
-// ------------------------------------------------------------
+// ============================================================
 
 const normalizeLocalBook = (book) => {
-  const object = book?.toObject ? book.toObject() : { ...book };
+  const object = book?.toObject
+    ? book.toObject()
+    : { ...book };
 
   object.coverImageUrl = getCoverUrl(object);
 
   return object;
 };
 
-// ------------------------------------------------------------
+// ============================================================
 // NORMALIZE OPEN LIBRARY BOOK
-// ------------------------------------------------------------
+// ============================================================
 
 const normalizeOpenLibraryBook = (item) => {
-  const workId = item.key?.replace("/works/", "") || "";
-  const title = item.title || "Untitled";
-  const author = safeArray(item.author_name)[0] || "Unknown author";
-  const iaId = safeArray(item.ia)[0];
+  const workId =
+    item.key?.replace("/works/", "") || "";
+
+  const title =
+    item.title || "Untitled";
+
+  const author =
+    safeArray(item.author_name)[0] ||
+    "Unknown author";
+
+  const iaId =
+    safeArray(item.ia)[0];
 
   const isbn =
     safeArray(item.isbn)[0] ||
@@ -69,21 +68,32 @@ const normalizeOpenLibraryBook = (item) => {
   let coverImageUrl = null;
 
   if (item.cover_i) {
-    coverImageUrl = `https://covers.openlibrary.org/b/id/${item.cover_i}-L.jpg`;
+    coverImageUrl =
+      `https://covers.openlibrary.org/b/id/${item.cover_i}-L.jpg`;
   } else if (isbn) {
-    const cleanIsbn = String(isbn).replace(/[^0-9Xx]/g, "");
+    const cleanIsbn = String(isbn).replace(
+      /[^0-9Xx]/g,
+      ""
+    );
 
     if (cleanIsbn) {
-      coverImageUrl = `https://covers.openlibrary.org/isbn/${cleanIsbn}-L.jpg`;
+      coverImageUrl =
+        `https://covers.openlibrary.org/isbn/${cleanIsbn}-L.jpg`;
     }
   }
 
   return {
-    _id: `openlibrary:${workId || encodeURIComponent(title)}`,
+    _id: `openlibrary:${
+      workId ||
+      encodeURIComponent(title)
+    }`,
+
     externalId: workId,
+
     source: "openlibrary",
 
     title,
+
     author,
 
     isbn,
@@ -99,50 +109,65 @@ const normalizeOpenLibraryBook = (item) => {
     coverImageUrl,
 
     readUrl: iaId
-      ? `https://archive.org/details/${encodeURIComponent(iaId)}`
+      ? `https://archive.org/details/${encodeURIComponent(
+          iaId
+        )}`
       : workId
         ? `https://openlibrary.org/works/${workId}`
-        : `https://openlibrary.org/search?q=${encodeURIComponent(title)}`,
+        : `https://openlibrary.org/search?q=${encodeURIComponent(
+            title
+          )}`,
 
     infoUrl: workId
       ? `https://openlibrary.org/works/${workId}`
-      : `https://openlibrary.org/search?q=${encodeURIComponent(title)}`,
+      : `https://openlibrary.org/search?q=${encodeURIComponent(
+          title
+        )}`,
 
     library: null,
 
     copiesAvailable: null,
 
     availability:
-      item.has_fulltext || item.public_scan_b
+      item.has_fulltext ||
+      item.public_scan_b
         ? "online"
         : "catalog",
   };
 };
 
-// ------------------------------------------------------------
+// ============================================================
 // NORMALIZE GOOGLE BOOK
-// ------------------------------------------------------------
+// ============================================================
 
 const normalizeGoogleBook = (item) => {
-  const info = item.volumeInfo || {};
-  const access = item.accessInfo || {};
+  const info =
+    item.volumeInfo || {};
 
-  const title = info.title || "Untitled";
+  const access =
+    item.accessInfo || {};
+
+  const title =
+    info.title || "Untitled";
 
   let coverImageUrl =
     info.imageLinks?.thumbnail ||
     info.imageLinks?.smallThumbnail ||
     null;
 
-  // Google sometimes returns HTTP image URLs.
-  // Convert them to HTTPS.
   if (coverImageUrl) {
-    coverImageUrl = coverImageUrl.replace(/^http:\/\//i, "https://");
+    coverImageUrl =
+      coverImageUrl.replace(
+        /^http:\/\//i,
+        "https://"
+      );
   }
 
   return {
     _id: `google:${item.id}`,
+
     externalId: item.id,
+
     source: "google",
 
     title,
@@ -153,10 +178,12 @@ const normalizeGoogleBook = (item) => {
 
     isbn:
       safeArray(info.industryIdentifiers).find(
-        (identifier) => identifier.type === "ISBN_13"
+        (identifier) =>
+          identifier.type === "ISBN_13"
       )?.identifier ||
       safeArray(info.industryIdentifiers).find(
-        (identifier) => identifier.type === "ISBN_10"
+        (identifier) =>
+          identifier.type === "ISBN_10"
       )?.identifier ||
       null,
 
@@ -166,7 +193,10 @@ const normalizeGoogleBook = (item) => {
 
     yearOfPublication:
       info.publishedDate
-        ? Number.parseInt(info.publishedDate.slice(0, 4), 10) || null
+        ? Number.parseInt(
+            info.publishedDate.slice(0, 4),
+            10
+          ) || null
         : null,
 
     coverImageUrl,
@@ -196,6 +226,163 @@ const normalizeGoogleBook = (item) => {
 };
 
 // ============================================================
+// COVER VALIDATION
+// ONLY USED BY BOOKS SECTION
+// ============================================================
+
+const coverValidationCache = new Map();
+
+const COVER_CACHE_TTL =
+  5 * 60 * 1000;
+
+const COVER_CHECK_TIMEOUT =
+  2500;
+
+const isUsableCoverUrl = async (url) => {
+  const cleanUrl =
+    String(url || "").trim();
+
+  if (!cleanUrl) {
+    return false;
+  }
+
+  const cached =
+    coverValidationCache.get(
+      cleanUrl
+    );
+
+  if (
+    cached &&
+    Date.now() -
+      cached.checkedAt <
+      COVER_CACHE_TTL
+  ) {
+    return cached.valid;
+  }
+
+  let valid = false;
+
+  try {
+    const controller =
+      new AbortController();
+
+    const timeout =
+      setTimeout(
+        () => controller.abort(),
+        COVER_CHECK_TIMEOUT
+      );
+
+    let response =
+      await fetch(
+        cleanUrl,
+        {
+          method: "HEAD",
+          redirect: "follow",
+          signal:
+            controller.signal,
+        }
+      );
+
+    clearTimeout(timeout);
+
+    let contentType =
+      response.headers.get(
+        "content-type"
+      ) || "";
+
+    valid =
+      response.ok &&
+      contentType
+        .toLowerCase()
+        .startsWith("image/");
+
+    if (!valid) {
+      const getController =
+        new AbortController();
+
+      const getTimeout =
+        setTimeout(
+          () => getController.abort(),
+          COVER_CHECK_TIMEOUT
+        );
+
+      response =
+        await fetch(
+          cleanUrl,
+          {
+            method: "GET",
+            redirect: "follow",
+            headers: {
+              Range:
+                "bytes=0-4096",
+            },
+            signal:
+              getController.signal,
+          }
+        );
+
+      clearTimeout(getTimeout);
+
+      contentType =
+        response.headers.get(
+          "content-type"
+        ) || "";
+
+      valid =
+        response.ok &&
+        contentType
+          .toLowerCase()
+          .startsWith("image/");
+    }
+  } catch {
+    valid = false;
+  }
+
+  coverValidationCache.set(
+    cleanUrl,
+    {
+      valid,
+      checkedAt: Date.now(),
+    }
+  );
+
+  return valid;
+};
+
+const filterBooksWithWorkingCovers =
+  async (books) => {
+    const checked =
+      await Promise.all(
+        books.map(
+          async (book) => {
+            const normalized =
+              normalizeLocalBook(
+                book
+              );
+
+            if (
+              !normalized.coverImageUrl
+            ) {
+              return null;
+            }
+
+            const valid =
+              await isUsableCoverUrl(
+                normalized.coverImageUrl
+              );
+
+            return valid
+              ? normalized
+              : null;
+          }
+        )
+      );
+
+    return checked.filter(
+      Boolean
+    );
+  };
+// ============================================================
 // OPEN LIBRARY SEARCH
 // ============================================================
 
@@ -205,28 +392,59 @@ const searchOpenLibrary = async (query) => {
   );
 
   url.searchParams.set("q", query);
-  url.searchParams.set("limit", "12");
-  url.searchParams.set("fields", OPEN_LIBRARY_FIELDS);
+  url.searchParams.set("limit", "20");
 
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent":
-        "LIBRIS-Digital-Library/1.0 (book-search)",
-    },
-  });
+  url.searchParams.set(
+    "fields",
+    OPEN_LIBRARY_FIELDS
+  );
 
-  if (!response.ok) {
+  try {
+    const controller = new AbortController();
+
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, 10000);
+
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent":
+          "LIBRIS-Digital-Library/1.0 (local development)",
+      },
+      redirect: "follow",
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeout);
+
+    if (!response.ok) {
+      throw new Error(
+        `Open Library returned ${response.status}`
+      );
+    }
+
+    const data = await response.json();
+
+    const books = safeArray(data.docs).map(
+      normalizeOpenLibraryBook
+    );
+
+    return books;
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw new Error(
+        "Open Library request timed out"
+      );
+    }
+
     throw new Error(
-      `Open Library returned ${response.status}`
+      `Open Library request failed: ${error.message}`
     );
   }
-
-  const data = await response.json();
-
-  return safeArray(data.docs).map(
-    normalizeOpenLibraryBook
-  );
 };
+
 
 // ============================================================
 // GOOGLE BOOKS SEARCH
@@ -238,662 +456,871 @@ const searchGoogleBooks = async (query) => {
   );
 
   url.searchParams.set("q", query);
-  url.searchParams.set("maxResults", "12");
+  url.searchParams.set("maxResults", "20");
   url.searchParams.set("printType", "books");
   url.searchParams.set("orderBy", "relevance");
 
-  const response = await fetch(url);
+  // Use GOOGLE_BOOKS_API_KEY if available.
+  // The API also works without a key when quota is available.
+  const apiKey =
+    process.env.GOOGLE_BOOKS_API_KEY ||
+    process.env.GOOGLE_BOOKS_KEY ||
+    "";
 
-  if (!response.ok) {
-    throw new Error(
-      `Google Books returned ${response.status}`
-    );
+  if (apiKey) {
+    url.searchParams.set("key", apiKey);
   }
 
-  const data = await response.json();
+  try {
+    const controller = new AbortController();
 
-  return safeArray(data.items).map(
-    normalizeGoogleBook
-  );
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, 10000);
+
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent":
+          "LIBRIS-Digital-Library/1.0",
+      },
+      redirect: "follow",
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeout);
+
+    if (response.status === 429) {
+      console.warn(
+        "GOOGLE BOOKS: rate limit reached - using other providers"
+      );
+
+      return [];
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        `Google Books returned ${response.status}`
+      );
+    }
+
+    const data = await response.json();
+
+    return safeArray(data.items).map(
+      normalizeGoogleBook
+    );
+  } catch (error) {
+    if (error.name === "AbortError") {
+      console.warn(
+        "GOOGLE BOOKS: request timed out"
+      );
+
+      return [];
+    }
+
+    console.warn(
+      "GOOGLE BOOKS: unavailable:",
+      error.message
+    );
+
+    return [];
+  }
 };
-
 // ============================================================
 // GET BOOKS BY LIBRARY
 // ============================================================
 
-export const getBooksByLibrary = asyncHandler(
-  async (req, res) => {
-    const { libraryId } = req.params;
+export const getBooksByLibrary =
+  asyncHandler(
+    async (req, res) => {
+      const {
+        libraryId,
+      } = req.params;
 
-    const library = await Library.findById(libraryId);
+      const library =
+        await Library.findById(
+          libraryId
+        );
 
-    if (!library) {
-      res.status(404);
-      throw new Error("Library not found");
+      if (!library) {
+        res.status(404);
+
+        throw new Error(
+          "Library not found"
+        );
+      }
+
+      const books =
+        await Book.find({
+          library:
+            libraryId,
+        });
+
+      const normalizedBooks =
+        await filterBooksWithWorkingCovers(
+          books
+        );
+
+      res.status(200).json({
+        success: true,
+        totalBooks:
+          normalizedBooks.length,
+        books:
+          normalizedBooks,
+      });
     }
-
-    const books = await Book.find({
-      library: libraryId,
-    });
-
-    const normalizedBooks = books.map(
-      normalizeLocalBook
-    );
-
-    res.status(200).json({
-      success: true,
-      totalBooks: normalizedBooks.length,
-      books: normalizedBooks,
-    });
-  }
-);
+  );
 
 // ============================================================
 // ADD BOOK
 // ============================================================
 
-export const addBook = asyncHandler(
-  async (req, res) => {
-    const { libraryId } = req.params;
+export const addBook =
+  asyncHandler(
+    async (req, res) => {
+      const {
+        libraryId,
+      } = req.params;
 
-    const {
-      title,
-      author,
-      isbn,
-      category,
-      description,
-      summary,
-      yearOfPublication,
-      coverImageUrl,
-      readUrl,
-      infoUrl,
-      rating,
-      isMustRead,
-      quantity,
-    } = req.body;
+      const {
+        title,
+        author,
+        isbn,
+        category,
+        description,
+        summary,
+        yearOfPublication,
+        coverImageUrl,
+        readUrl,
+        infoUrl,
+        rating,
+        isMustRead,
+        quantity,
+      } = req.body;
 
-    const library = await Library.findById(
-      libraryId
-    );
+      const library =
+        await Library.findById(
+          libraryId
+        );
 
-    if (!library) {
-      res.status(404);
-      throw new Error("Library not found");
+      if (!library) {
+        res.status(404);
+
+        throw new Error(
+          "Library not found"
+        );
+      }
+
+      const existingBook =
+        await Book.findOne({
+          isbn,
+          library:
+            libraryId,
+        });
+
+      if (existingBook) {
+        res.status(400);
+
+        throw new Error(
+          "Book with this ISBN already exists in this library"
+        );
+      }
+
+      const availability =
+        quantity > 0
+          ? "available"
+          : "outOfStock";
+
+      const book =
+        await Book.create({
+          title,
+          author,
+          isbn,
+          category,
+          description,
+          summary,
+          yearOfPublication,
+
+          coverImageUrl:
+            coverImageUrl ||
+            getCoverUrl({
+              isbn,
+            }),
+
+          readUrl,
+
+          infoUrl,
+
+          rating:
+            typeof rating ===
+            "number"
+              ? rating
+              : 0,
+
+          isMustRead:
+            Boolean(
+              isMustRead
+            ),
+
+          quantity:
+            Number(
+              quantity
+            ) || 0,
+
+          availability,
+
+          addedBy:
+            req.user._id,
+
+          library:
+            libraryId,
+        });
+
+      const populatedBook =
+        await book.populate(
+          "library",
+          "name"
+        );
+
+      const responseBook =
+        normalizeLocalBook(
+          populatedBook
+        );
+
+      res.status(201).json({
+        success: true,
+
+        message:
+          `Book "${populatedBook.title}" added successfully to ${library.name}`,
+
+        book:
+          responseBook,
+      });
     }
-
-    const existingBook = await Book.findOne({
-      isbn,
-      library: libraryId,
-    });
-
-    if (existingBook) {
-      res.status(400);
-      throw new Error(
-        "Book with this ISBN already exists in this library"
-      );
-    }
-
-    const availability =
-      quantity > 0
-        ? "available"
-        : "outOfStock";
-
-    const book = await Book.create({
-      title,
-      author,
-      isbn,
-      category,
-      description,
-      summary,
-      yearOfPublication,
-
-      // Store provided cover if available.
-      // Otherwise automatically generate from ISBN.
-      coverImageUrl:
-        coverImageUrl ||
-        getCoverUrl({ isbn }),
-
-      readUrl,
-      infoUrl,
-
-      rating:
-        typeof rating === "number"
-          ? rating
-          : 0,
-
-      isMustRead:
-        Boolean(isMustRead),
-
-      quantity:
-        Number(quantity) || 0,
-
-      availability,
-
-      addedBy: req.user._id,
-
-      library: libraryId,
-    });
-
-    const populatedBook =
-      await book.populate(
-        "library",
-        "name"
-      );
-
-    const responseBook =
-      normalizeLocalBook(populatedBook);
-
-    res.status(201).json({
-      success: true,
-
-      message: `Book "${populatedBook.title}" added successfully to ${library.name}`,
-
-      book: responseBook,
-    });
-  }
-);
+  );
 
 // ============================================================
 // GET SINGLE BOOK
 // ============================================================
 
-export const getBookById = asyncHandler(
-  async (req, res) => {
-    const bookId = req.params.bookId;
+export const getBookById =
+  asyncHandler(
+    async (req, res) => {
+      const bookId =
+        req.params.bookId;
 
-    if (
-      !mongoose.Types.ObjectId.isValid(
-        bookId
-      )
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid book ID format",
-      });
+      if (
+        !mongoose.Types.ObjectId.isValid(
+          bookId
+        )
+      ) {
+        res.status(400).json({
+          success: false,
+          message:
+            "Invalid book ID format",
+        });
 
-      return;
-    }
+        return;
+      }
 
-    const book =
-      await Book.findById(bookId)
-        .populate(
+      const book =
+        await Book.findById(
+          bookId
+        ).populate(
           "library",
           "name location"
         );
 
-    if (!book) {
-      res.status(404);
-      throw new Error(
-        "Book not found"
-      );
-    }
+      if (!book) {
+        res.status(404);
 
-    const normalizedBook =
-      normalizeLocalBook(book);
+        throw new Error(
+          "Book not found"
+        );
+      }
 
-    const similarBooks =
-      await Book.find({
-        category: book.category,
-        _id: {
-          $ne: book._id,
-        },
-      })
-        .limit(5)
-        .select(
-          "title author category coverImageUrl isbn rating"
+      const normalizedBook =
+        normalizeLocalBook(
+          book
         );
 
-    const normalizedSimilarBooks =
-      similarBooks.map(
-        normalizeLocalBook
-      );
+      const similarBooks =
+        await Book.find({
+          category:
+            book.category,
 
-    res.status(200).json({
-      success: true,
+          _id: {
+            $ne:
+              book._id,
+          },
+        })
+          .limit(5)
+          .select(
+            "title author category coverImageUrl isbn rating"
+          );
 
-      book: normalizedBook,
+      const normalizedSimilarBooks =
+        await filterBooksWithWorkingCovers(
+          similarBooks
+        );
 
-      similarBooks:
-        normalizedSimilarBooks,
-    });
-  }
-);
+      res.status(200).json({
+        success: true,
+
+        book:
+          normalizedBook,
+
+        similarBooks:
+          normalizedSimilarBooks,
+      });
+    }
+  );
 
 // ============================================================
 // LOCAL SEARCH
 // ============================================================
 
-export const localSearch = async (
-  req,
-  res
-) => {
-  try {
-    const {
-      query,
-      libraryId,
-    } = req.query;
+export const localSearch =
+  async (
+    req,
+    res
+  ) => {
+    try {
+      const {
+        query,
+        libraryId,
+      } = req.query;
 
-    if (!query || !libraryId) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Missing query or library ID",
-      });
-    }
+      if (
+        !query ||
+        !libraryId
+      ) {
+        return res
+          .status(400)
+          .json({
+            success: false,
+            message:
+              "Missing query or library ID",
+          });
+      }
 
-    const books =
-      await Book.find({
-        library: libraryId,
+      const books =
+        await Book.find({
+          library:
+            libraryId,
 
-        $or: [
-          {
-            title: {
-              $regex: query,
-              $options: "i",
+          $or: [
+            {
+              title: {
+                $regex:
+                  query,
+                $options:
+                  "i",
+              },
             },
-          },
 
-          {
-            author: {
-              $regex: query,
-              $options: "i",
+            {
+              author: {
+                $regex:
+                  query,
+                $options:
+                  "i",
+              },
             },
-          },
 
-          {
-            category: {
-              $regex: query,
-              $options: "i",
+            {
+              category: {
+                $regex:
+                  query,
+                $options:
+                  "i",
+              },
             },
-          },
-        ],
-      })
-        .populate(
-          "library",
-          "name location"
-        )
-        .select(
-          "title author isbn category coverImageUrl quantity availability library rating"
+          ],
+        })
+          .populate(
+            "library",
+            "name location"
+          )
+          .select(
+            "title author isbn category coverImageUrl quantity availability library rating"
+          );
+
+      const normalizedBooks =
+        await filterBooksWithWorkingCovers(
+          books
         );
 
-    const normalizedBooks =
-      books.map(
-        normalizeLocalBook
+      res.json({
+        success: true,
+        books:
+          normalizedBooks,
+      });
+    } catch (error) {
+      console.error(
+        "Error in local search:",
+        error
       );
 
-    res.json({
-      success: true,
-      books: normalizedBooks,
-    });
-  } catch (error) {
-    console.error(
-      "Error in local search:",
-      error
-    );
-
-    res.status(500).json({
-      success: false,
-      message:
-        "Error searching books",
-    });
-  }
-};
+      res.status(500).json({
+        success: false,
+        message:
+          "Error searching books",
+      });
+    }
+  };
 
 // ============================================================
 // GLOBAL SEARCH
+// HOME PAGE SEARCH ONLY
+//
+// IMPORTANT:
+// This does NOT use filterBooksWithWorkingCovers().
+// That filter belongs to the Books section.
 // ============================================================
 
-export const globalSearch = async (
-  req,
-  res
-) => {
-  try {
-    const query = String(
-      req.query.query || ""
-    ).trim();
+export const globalSearch =
+  async (req, res) => {
+    try {
+      const query =
+        String(
+          req.query.query ||
+            ""
+        ).trim();
 
-    if (!query) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Missing search query",
-      });
-    }
+      if (!query) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Missing search query",
+        });
+      }
 
-    const localBooksPromise =
-      Book.find({
-        $or: [
-          {
-            title: {
-              $regex: query,
-              $options: "i",
-            },
-          },
+      console.log(
+        `HOME SEARCH: "${query}"`
+      );
 
-          {
-            author: {
-              $regex: query,
-              $options: "i",
-            },
-          },
+      // --------------------------------------------------------
+      // LOCAL LIBRIS SEARCH
+      // --------------------------------------------------------
 
-          {
-            category: {
-              $regex: query,
-              $options: "i",
-            },
-          },
+      let localBooks = [];
 
-          {
-            isbn: {
-              $regex: query,
-              $options: "i",
-            },
-          },
-        ],
-      })
-        .populate(
-          "library",
-          "name location"
-        )
-        .select(
-          "title author isbn category coverImageUrl quantity availability library rating"
-        )
-        .limit(20)
-        .lean();
+      try {
+        localBooks =
+          await Book.find({
+            $or: [
+              {
+                title: {
+                  $regex:
+                    query,
+                  $options:
+                    "i",
+                },
+              },
 
-    const [
-      localResult,
-      openLibraryResult,
-      googleResult,
-    ] = await Promise.allSettled([
-      localBooksPromise,
-      searchOpenLibrary(query),
-      searchGoogleBooks(query),
-    ]);
+              {
+                author: {
+                  $regex:
+                    query,
+                  $options:
+                    "i",
+                },
+              },
 
-    const localBooks =
-      localResult.status ===
-      "fulfilled"
-        ? localResult.value.map(
-            (book) => ({
-              ...book,
+              {
+                category: {
+                  $regex:
+                    query,
+                  $options:
+                    "i",
+                },
+              },
 
-              _id: String(
+              {
+                isbn: {
+                  $regex:
+                    query,
+                  $options:
+                    "i",
+                },
+              },
+            ],
+          })
+            .populate(
+              "library",
+              "name location"
+            )
+            .select(
+              "title author isbn category coverImageUrl quantity availability library rating readUrl infoUrl"
+            )
+            .limit(20)
+            .lean();
+      } catch (error) {
+        console.error(
+          "LOCAL SEARCH ERROR:",
+          error.message
+        );
+
+        localBooks = [];
+      }
+
+      localBooks =
+        localBooks.map(
+          (book) => ({
+            ...book,
+
+            _id:
+              String(
                 book._id
               ),
 
-              source: "local",
+            source:
+              "local",
 
-              coverImageUrl:
-                getCoverUrl(book),
+            copiesAvailable:
+              Number(
+                book.quantity ||
+                  0
+              ),
+          })
+        );
 
-              copiesAvailable:
-                book.quantity ?? 0,
+      // --------------------------------------------------------
+      // OPEN LIBRARY
+      // --------------------------------------------------------
 
-              readUrl: null,
+      let openLibraryBooks = [];
 
-              infoUrl: null,
-            })
-          )
-        : [];
+      try {
+        openLibraryBooks =
+          await searchOpenLibrary(
+            query
+          );
 
-    const openLibraryBooks =
-      openLibraryResult.status ===
-      "fulfilled"
-        ? openLibraryResult.value
-        : [];
+        console.log(
+          `OPEN LIBRARY RESULTS: ${openLibraryBooks.length}`
+        );
+      } catch (error) {
+        console.error(
+          "OPEN LIBRARY ERROR:",
+          error.message
+        );
+      }
 
-    const googleBooks =
-      googleResult.status ===
-      "fulfilled"
-        ? googleResult.value
-        : [];
+      // --------------------------------------------------------
+      // GOOGLE BOOKS
+      // --------------------------------------------------------
 
-    const results = [
-      ...localBooks,
-      ...openLibraryBooks,
-      ...googleBooks,
-    ];
+      let googleBooks = [];
 
-    const seen = new Set();
+      try {
+        googleBooks =
+          await searchGoogleBooks(
+            query
+          );
 
-    const deduped =
-      results.filter((book) => {
-        const key =
-          `${String(book.title)
-            .toLowerCase()
-            .trim()}|${String(
-            book.author
-          )
-            .toLowerCase()
-            .trim()}`;
+        console.log(
+          `GOOGLE BOOKS RESULTS: ${googleBooks.length}`
+        );
+      } catch (error) {
+        console.error(
+          "GOOGLE BOOKS ERROR:",
+          error.message
+        );
+      }
 
-        if (
-          book.source === "local"
-        ) {
-          return true;
-        }
+      // --------------------------------------------------------
+      // COMBINE
+      // --------------------------------------------------------
 
-        if (seen.has(key)) {
-          return false;
-        }
+      const combined = [
+        ...localBooks,
+        ...openLibraryBooks,
+        ...googleBooks,
+      ];
 
-        seen.add(key);
+      // --------------------------------------------------------
+      // REMOVE DUPLICATE EXTERNAL BOOKS
+      // --------------------------------------------------------
 
-        return true;
+      const seen =
+        new Set();
+
+      const results =
+        combined.filter(
+          (book) => {
+            const title =
+              String(
+                book.title ||
+                  ""
+              )
+                .toLowerCase()
+                .trim();
+
+            const author =
+              String(
+                book.author ||
+                  ""
+              )
+                .toLowerCase()
+                .trim();
+
+            if (!title) {
+              return false;
+            }
+
+            // Keep all local LIBRIS books.
+            if (
+              book.source ===
+              "local"
+            ) {
+              return true;
+            }
+
+            const key =
+              `${title}|${author}`;
+
+            if (
+              seen.has(key)
+            ) {
+              return false;
+            }
+
+            seen.add(key);
+
+            return true;
+          }
+        );
+
+      console.log(
+        `HOME SEARCH TOTAL: ${results.length}`
+      );
+
+      // --------------------------------------------------------
+      // RETURN RESPONSE
+      // --------------------------------------------------------
+
+      return res.status(200).json({
+        success: true,
+
+        query,
+
+        count:
+          results.length,
+
+        books:
+          results.slice(
+            0,
+            40
+          ),
+
+        providers: {
+          local:
+            localBooks.length >
+            0,
+
+          openLibrary:
+            openLibraryBooks.length >
+            0,
+
+          googleBooks:
+            googleBooks.length >
+            0,
+        },
       });
+    } catch (error) {
+      console.error(
+        "GLOBAL SEARCH ERROR:",
+        error
+      );
 
-    res.json({
-      success: true,
+      return res.status(500).json({
+        success: false,
 
-      query,
+        message:
+          "Error searching books",
 
-      count:
-        deduped.length,
-
-      books:
-        deduped.slice(0, 40),
-
-      providers: {
-        local:
-          localResult.status ===
-          "fulfilled",
-
-        openLibrary:
-          openLibraryResult.status ===
-          "fulfilled",
-
-        googleBooks:
-          googleResult.status ===
-          "fulfilled",
-      },
-    });
-  } catch (error) {
-    console.error(
-      "Error in global search:",
-      error
-    );
-
-    res.status(500).json({
-      success: false,
-      message:
-        "Error searching books",
-    });
-  }
-};
+        books: [],
+      });
+    }
+  };
 
 // ============================================================
 // UPDATE BOOK
 // ============================================================
 
-export const updateBook = async (
-  req,
-  res
-) => {
-  try {
-    const { bookId } =
-      req.params;
-
-    const updatedBook =
-      await Book.findByIdAndUpdate(
+export const updateBook =
+  async (
+    req,
+    res
+  ) => {
+    try {
+      const {
         bookId,
-        req.body,
-        {
-          new: true,
-          runValidators: true,
-        }
-      ).populate(
-        "library",
-        "name location"
+      } = req.params;
+
+      const updatedBook =
+        await Book.findByIdAndUpdate(
+          bookId,
+          req.body,
+          {
+            new: true,
+            runValidators:
+              true,
+          }
+        ).populate(
+          "library",
+          "name location"
+        );
+
+      if (!updatedBook) {
+        return res
+          .status(404)
+          .json({
+            success: false,
+            message:
+              "Book not found",
+          });
+      }
+
+      const normalizedBook =
+        normalizeLocalBook(
+          updatedBook
+        );
+
+      res.status(200).json({
+        success: true,
+
+        message:
+          "Book updated successfully",
+
+        book:
+          normalizedBook,
+      });
+    } catch (error) {
+      console.error(
+        "Update Error:",
+        error
       );
 
-    if (!updatedBook) {
-      return res.status(404).json({
+      res.status(500).json({
         success: false,
+
         message:
-          "Book not found",
+          "Failed to update book",
+
+        error:
+          error.message,
       });
     }
-
-    const normalizedBook =
-      normalizeLocalBook(
-        updatedBook
-      );
-
-    res.status(200).json({
-      success: true,
-
-      message:
-        "Book updated successfully",
-
-      book:
-        normalizedBook,
-    });
-  } catch (error) {
-    console.error(
-      "Update Error:",
-      error
-    );
-
-    res.status(500).json({
-      success: false,
-
-      message:
-        "Failed to update book",
-
-      error:
-        error.message,
-    });
-  }
-};
+  };
 
 // ============================================================
 // DELETE BOOK
 // ============================================================
 
-export const deleteBook = async (
-  req,
-  res
-) => {
-  try {
-    const { bookId } =
-      req.params;
+export const deleteBook =
+  async (
+    req,
+    res
+  ) => {
+    try {
+      const {
+        bookId,
+      } = req.params;
 
-    const deletedBook =
-      await Book.findByIdAndDelete(
-        bookId
+      const deletedBook =
+        await Book.findByIdAndDelete(
+          bookId
+        );
+
+      if (!deletedBook) {
+        return res
+          .status(404)
+          .json({
+            success: false,
+            message:
+              "Book not found",
+          });
+      }
+
+      res.status(200).json({
+        success: true,
+
+        message:
+          "Book deleted successfully",
+      });
+    } catch (error) {
+      console.error(
+        "Delete Error:",
+        error
       );
 
-    if (!deletedBook) {
-      return res.status(404).json({
+      res.status(500).json({
         success: false,
+
         message:
-          "Book not found",
+          "Failed to delete book",
       });
     }
-
-    res.status(200).json({
-      success: true,
-
-      message:
-        "Book deleted successfully",
-    });
-  } catch (error) {
-    console.error(
-      "Delete Error:",
-      error
-    );
-
-    res.status(500).json({
-      success: false,
-
-      message:
-        "Failed to delete book",
-    });
-  }
-};
+  };
 
 // ============================================================
 // BOOK DISCOVERY HELPERS
 // ============================================================
 
-// Get categories based on user's actual activity.
-const getBookCategoriesForUser = (
-  user
-) => {
-  const books = [
-    ...(user?.wishlist || []),
+const getBookCategoriesForUser =
+  (user) => {
+    const books = [
+      ...(user?.wishlist ||
+        []),
 
-    ...(user?.currentlyBorrowedBooks ||
-      []),
+      ...(user?.currentlyBorrowedBooks ||
+        []),
 
-    ...(user?.previouslyBorrowedBooks ||
-      []),
-  ]
-    .map(
-      (item) =>
-        item?.book
-    )
-    .filter(Boolean);
+      ...(user?.previouslyBorrowedBooks ||
+        []),
+    ]
+      .map(
+        (item) =>
+          item?.book
+      )
+      .filter(Boolean);
 
-  const counts =
-    new Map();
+    const counts =
+      new Map();
 
-  for (const book of books) {
-    if (!book.category) {
-      continue;
+    for (const book of books) {
+      if (!book.category) {
+        continue;
+      }
+
+      counts.set(
+        book.category,
+        (counts.get(
+          book.category
+        ) || 0) + 1
+      );
     }
 
-    counts.set(
-      book.category,
-      (counts.get(
-        book.category
-      ) || 0) + 1
-    );
-  }
+    return [
+      ...counts.entries(),
+    ]
+      .sort(
+        (a, b) =>
+          b[1] - a[1]
+      )
+      .map(
+        ([category]) =>
+          category
+      );
+  };
 
-  return [
-    ...counts.entries(),
-  ]
-    .sort(
-      (a, b) =>
-        b[1] - a[1]
-    )
-    .map(
-      ([category]) =>
-        category
-    );
-};
-
-// ------------------------------------------------------------
+// ============================================================
 // TAKE UNIQUE BOOKS
-// ------------------------------------------------------------
-// This is the important part.
-//
-// It prevents the same book from appearing in multiple
-// discovery sections.
-// ------------------------------------------------------------
+// ============================================================
 
 const takeUniqueBooks = (
   books,
@@ -903,22 +1330,28 @@ const takeUniqueBooks = (
   const result = [];
 
   for (const book of books) {
-    const id = String(
-      book._id
-    );
+    const id =
+      String(
+        book._id
+      );
 
-    if (usedIds.has(id)) {
+    if (
+      usedIds.has(id)
+    ) {
       continue;
     }
 
     usedIds.add(id);
 
     result.push(
-      normalizeLocalBook(book)
+      normalizeLocalBook(
+        book
+      )
     );
 
     if (
-      result.length >= limit
+      result.length >=
+      limit
     ) {
       break;
     }
@@ -933,67 +1366,87 @@ const takeUniqueBooks = (
 
 export const getBookDiscovery =
   asyncHandler(
-    async (req, res) => {
+    async (
+      req,
+      res
+    ) => {
       const [
         recent,
         available,
         trending,
-      ] = await Promise.all([
-        Book.find()
-          .populate(
-            "library",
-            "name location"
-          )
-          .sort({
-            createdAt: -1,
-          })
-          .limit(10),
+      ] =
+        await Promise.all([
+          Book.find()
+            .populate(
+              "library",
+              "name location"
+            )
+            .sort({
+              createdAt:
+                -1,
+            })
+            .limit(10),
 
-        Book.find({
-          availability:
-            "available",
+          Book.find({
+            availability:
+              "available",
 
-          quantity: {
-            $gt: 0,
-          },
-        })
-          .populate(
-            "library",
-            "name location"
-          )
-          .sort({
-            createdAt: -1,
+            quantity: {
+              $gt: 0,
+            },
           })
-          .limit(10),
+            .populate(
+              "library",
+              "name location"
+            )
+            .sort({
+              createdAt:
+                -1,
+            })
+            .limit(10),
 
-        Book.find()
-          .populate(
-            "library",
-            "name location"
-          )
-          .sort({
-            createdAt: -1,
-          })
-          .limit(10),
-      ]);
+          Book.find()
+            .populate(
+              "library",
+              "name location"
+            )
+            .sort({
+              createdAt:
+                -1,
+            })
+            .limit(10),
+        ]);
+
+      const [
+        recentWithCovers,
+        availableWithCovers,
+        trendingWithCovers,
+      ] =
+        await Promise.all([
+          filterBooksWithWorkingCovers(
+            recent
+          ),
+
+          filterBooksWithWorkingCovers(
+            available
+          ),
+
+          filterBooksWithWorkingCovers(
+            trending
+          ),
+        ]);
 
       res.status(200).json({
         success: true,
 
         recent:
-          recent.map(
-            normalizeLocalBook
-          ),
+          recentWithCovers,
 
         available:
-          available.map(
-            normalizeLocalBook
-          ),
+          availableWithCovers,
 
         trending:
-          trending.map(
-            normalizeLocalBook
-          ),
+          trendingWithCovers,
       });
     }
   );
@@ -1004,26 +1457,23 @@ export const getBookDiscovery =
 
 export const getBooksFeed =
   asyncHandler(
-    async (req, res) => {
-      // ------------------------------------------------------
-      // GET CURRENT USER
-      // ------------------------------------------------------
-
+    async (
+      req,
+      res
+    ) => {
       const user =
         await User.findById(
           req.user._id
         )
-          .populate("wishlist")
+          .populate(
+            "wishlist"
+          )
           .populate(
             "currentlyBorrowedBooks.book"
           )
           .populate(
             "previouslyBorrowedBooks.book"
           );
-
-      // ------------------------------------------------------
-      // GET ALL BOOKS
-      // ------------------------------------------------------
 
       const allBooksRaw =
         await Book.find()
@@ -1032,19 +1482,14 @@ export const getBooksFeed =
             "name location"
           )
           .sort({
-            createdAt: -1,
+            createdAt:
+              -1,
           });
 
-      // Normalize every book.
-      // This guarantees a cover URL whenever ISBN exists.
       const allBooks =
-        allBooksRaw.map(
-          normalizeLocalBook
+        await filterBooksWithWorkingCovers(
+          allBooksRaw
         );
-
-      // ------------------------------------------------------
-      // USER HISTORY
-      // ------------------------------------------------------
 
       const ownedIds =
         new Set([
@@ -1077,15 +1522,6 @@ export const getBooksFeed =
         getBookCategoriesForUser(
           user || {}
         );
-
-      // ------------------------------------------------------
-      // USED BOOKS
-      // ------------------------------------------------------
-      // Every section shares this Set.
-      //
-      // Once a book is displayed in one section,
-      // it won't appear in another section.
-      // ------------------------------------------------------
 
       const usedIds =
         new Set();
@@ -1131,8 +1567,10 @@ export const getBooksFeed =
               }
 
               return (
-                (b.rating || 0) -
-                (a.rating || 0)
+                (b.rating ||
+                  0) -
+                (a.rating ||
+                  0)
               );
             }
           );
@@ -1153,11 +1591,13 @@ export const getBooksFeed =
           (a, b) => {
             const aBorrows =
               a.usersHistory
-                ?.length || 0;
+                ?.length ||
+              0;
 
             const bBorrows =
               b.usersHistory
-                ?.length || 0;
+                ?.length ||
+              0;
 
             if (
               bBorrows !==
@@ -1212,8 +1652,10 @@ export const getBooksFeed =
             )
             .sort(
               (a, b) =>
-                (b.rating || 0) -
-                (a.rating || 0)
+                (b.rating ||
+                  0) -
+                (a.rating ||
+                  0)
             );
       }
 
@@ -1236,8 +1678,10 @@ export const getBooksFeed =
           )
           .sort(
             (a, b) =>
-              (b.rating || 0) -
-              (a.rating || 0)
+              (b.rating ||
+                0) -
+              (a.rating ||
+                0)
           );
 
       const mustRead =
@@ -1278,16 +1722,20 @@ export const getBooksFeed =
           .filter(
             (book) =>
               !book.isMustRead &&
-              (book.rating || 0) >=
+              (book.rating ||
+                0) >=
                 4.0 &&
               (book.usersHistory
-                ?.length || 0) <=
+                ?.length ||
+                0) <=
                 2
           )
           .sort(
             (a, b) =>
-              (b.rating || 0) -
-              (a.rating || 0)
+              (b.rating ||
+                0) -
+              (a.rating ||
+                0)
           );
 
       const hiddenGems =
@@ -1313,8 +1761,10 @@ export const getBooksFeed =
           )
           .sort(
             (a, b) =>
-              (b.rating || 0) -
-              (a.rating || 0)
+              (b.rating ||
+                0) -
+              (a.rating ||
+                0)
           );
 
       const availableNow =
@@ -1373,7 +1823,6 @@ export const getBooksFeed =
 
         surpriseMe,
 
-        // Useful for debugging / frontend
         meta: {
           totalBooks:
             allBooks.length,
