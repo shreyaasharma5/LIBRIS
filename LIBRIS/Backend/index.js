@@ -12,7 +12,6 @@ import bookRoutes from './routes/bookRoutes.js';
 import requestRoutes from './routes/requestRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import wishlistRoutes from './routes/wishlistRoutes.js';
-import aiRoutes from './routes/aiRoutes.js';
 import { understandLibrarySearch } from './services/geminiSearchService.js';
 
 connectDB();
@@ -138,7 +137,6 @@ app.use('/api/books', bookRoutes);
 app.use('/api/request', requestRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/wishlist', wishlistRoutes);
-app.use('/api/ai', aiRoutes);
 
 
 const PORT = process.env.PORT || 3000;
