@@ -30,9 +30,6 @@ const withTimeout = async (url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) =>
 const getTextMirrorUrl = (id) =>
   `${GUTENBERG_MIRROR}/cache/epub/${id}/pg${id}.txt`;
 
-const getHtmlMirrorUrl = (id) =>
-  `${GUTENBERG_MIRROR}/cache/epub/${id}/pg${id}-h.zip`;
-
 const getCoverUrl = (book) =>
   book?.formats?.["image/jpeg"] ||
   book?.formats?.["image/jpeg; charset=utf-8"] ||
@@ -158,6 +155,30 @@ const dedupe = (books) => {
   });
 };
 
+const verifyCandidates = async (candidates, limit) => {
+  const readable = [];
+  const concurrency = 5;
+
+  for (let index = 0; index < candidates.length && readable.length < limit; index += concurrency) {
+    const batch = candidates.slice(index, index + concurrency);
+    const results = await Promise.all(
+      batch.map(async (candidate) => {
+        if (!hasUsPublicDomainStatus(candidate) || !hasReadableTextFormat(candidate)) {
+          return null;
+        }
+        return (await verifyGutenbergReadable(candidate)) ? candidate : null;
+      })
+    );
+
+    for (const result of results) {
+      if (result) readable.push(toPlatformBook(result));
+      if (readable.length >= limit) break;
+    }
+  }
+
+  return readable;
+};
+
 export const searchGutenberg = async (query, { limit = 12, popular = false } = {}) => {
   const clean = String(query || "").trim();
   let raw = [];
@@ -171,8 +192,6 @@ export const searchGutenberg = async (query, { limit = 12, popular = false } = {
       sort: "popular",
     });
 
-    // Gutendex requires all search words to match. For natural-language
-    // searches, retry with the strongest first terms rather than giving up.
     if (!raw.length) {
       const terms = normalize(clean)
         .split(" ")
@@ -201,19 +220,7 @@ export const searchGutenberg = async (query, { limit = 12, popular = false } = {
   }
 
   const candidates = dedupe(raw).slice(0, Math.max(limit * 2, 12));
-  const readable = [];
-
-  for (const candidate of candidates) {
-    // The metadata filter is only a legal/safety pre-filter. Availability is
-    // decided by the actual readable text endpoint below.
-    if (!hasUsPublicDomainStatus(candidate) || !hasReadableTextFormat(candidate)) continue;
-    if (await verifyGutenbergReadable(candidate)) {
-      readable.push(toPlatformBook(candidate));
-      if (readable.length >= limit) break;
-    }
-  }
-
-  return readable;
+  return verifyCandidates(candidates, limit);
 };
 
 export const getGutenbergBook = async (id) => {
