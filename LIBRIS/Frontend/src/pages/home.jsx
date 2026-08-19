@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { Search, X, Heart, Library, MapPin, Phone, BookOpen, Sparkles } from "lucide-react";
+import { Search, X, Heart, Library, MapPin, Phone, BookOpen, Sparkles, ShieldCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 
@@ -41,6 +41,11 @@ function Home() {
   }, []);
 
   const addToWishlist = async (book) => {
+    if (book.source !== "local") {
+      alert("This source is read directly on LIBRIS, but it is not part of your local wishlist catalog yet.");
+      return;
+    }
+
     const token = localStorage.getItem("token");
     if (!token) {
       alert("Please login first.");
@@ -57,6 +62,10 @@ function Home() {
   };
 
   const openBook = (book) => {
+    if (book.source === "gutenberg" && book.sourceId) {
+      navigate(`/reader/gutenberg:${book.sourceId}`);
+      return;
+    }
     if (book.source === "local" && book._id) {
       navigate(`/book/${book._id}`);
     }
@@ -85,7 +94,7 @@ function Home() {
       const response = await axios.get(`${API}/api/books/search/global`, {
         params: { query: cleanQuery },
         headers: token ? { Authorization: `Bearer ${token}` } : {},
-        timeout: 15000,
+        timeout: 20000,
         signal: controller.signal,
       });
 
@@ -108,7 +117,7 @@ function Home() {
 
       const results = Array.isArray(data.books) ? data.books : [];
       setSearchResults(results);
-      setSearchError(results.length ? "" : "No readable books found on LIBRIS for this request.");
+      setSearchError(results.length ? "" : "No verified readable books found for this request.");
     } catch (err) {
       if (controller.signal.aborted || err?.name === "CanceledError" || err?.name === "AbortError" || err?.code === "ERR_CANCELED" || requestId !== searchRequestRef.current) return;
       console.error("Book search failed:", err);
@@ -131,7 +140,7 @@ function Home() {
       setLoading(false);
       return;
     }
-    debounceRef.current = setTimeout(() => searchBooks(value), 450);
+    debounceRef.current = setTimeout(() => searchBooks(value), 500);
   };
 
   const openSearch = () => {
@@ -201,14 +210,14 @@ function Home() {
                 <Search className="h-6 w-6 flex-shrink-0 text-gray-400" />
                 <input autoFocus type="text" value={searchQuery} onChange={handleGlobalSearch} placeholder="Search a book you want to read on LIBRIS..." className="ml-4 flex-1 bg-transparent text-lg text-gray-700 outline-none placeholder-gray-400" />
               </div>
-              <div className="mt-3 flex items-center gap-2 text-sm text-white/90"><Sparkles className="h-4 w-4" /><span>LIBRIS checks real online reading availability before showing a result.</span></div>
+              <div className="mt-3 flex items-center gap-2 text-sm text-white/90"><ShieldCheck className="h-4 w-4" /><span>Only books with verified readable full text are shown.</span></div>
             </div>
 
             <div className="max-h-[65vh] overflow-y-auto p-6">
               {loading ? (
-                <div className="flex flex-col items-center justify-center py-16"><div className="h-12 w-12 animate-spin rounded-full border-4 border-purple-500 border-t-transparent" /><p className="mt-4 text-gray-500">Verifying readable books...</p></div>
+                <div className="flex flex-col items-center justify-center py-16"><div className="h-12 w-12 animate-spin rounded-full border-4 border-purple-500 border-t-transparent" /><p className="mt-4 text-gray-500">Checking LIBRIS and trusted full-text sources...</p></div>
               ) : searchError ? (
-                <div className="py-14 text-center"><BookOpen className="mx-auto mb-4 h-14 w-14 text-gray-300" /><p className="text-lg font-medium text-gray-700">{searchError}</p><p className="mt-2 text-sm text-gray-500">Only books with verified complete reading content appear here.</p></div>
+                <div className="py-14 text-center"><BookOpen className="mx-auto mb-4 h-14 w-14 text-gray-300" /><p className="text-lg font-medium text-gray-700">{searchError}</p><p className="mt-2 text-sm text-gray-500">Metadata alone never makes a book readable on LIBRIS.</p></div>
               ) : !searchQuery.trim() ? (
                 <div className="py-14 text-center"><div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-purple-100 to-pink-100"><Search className="h-9 w-9 text-purple-600" /></div><h3 className="text-xl font-bold text-gray-800">Find a book you can actually read</h3><p className="mt-2 text-gray-500">Search by title, author, topic, genre, or reading goal.</p></div>
               ) : (
@@ -218,16 +227,16 @@ function Home() {
                       <img src={book.coverImageUrl || "https://placehold.co/120x180?text=No+Cover"} alt={book.title || "Book cover"} className="h-36 w-24 flex-shrink-0 rounded-xl object-cover shadow-md" onError={(e) => { if (!e.currentTarget.dataset.fallback) { e.currentTarget.dataset.fallback = "true"; e.currentTarget.src = "https://placehold.co/120x180?text=No+Cover"; } }} />
                       <div className="min-w-0 flex-1">
                         <div className="mb-2 flex flex-wrap gap-2">
-                          <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700"><Library className="mr-1 h-3.5 w-3.5" />In LIBRIS</span>
-                          <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-700">✓ Full book available</span>
+                          <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700"><ShieldCheck className="mr-1 h-3.5 w-3.5" />Verified readable</span>
+                          <span className="rounded-full bg-purple-100 px-2.5 py-1 text-xs font-semibold text-purple-700">{book.provider || "LIBRIS"}</span>
                         </div>
                         <h3 className="text-xl font-bold text-gray-800 group-hover:text-purple-700">{book.title || "Untitled"}</h3>
                         <p className="mt-2 flex items-center text-gray-600"><BookOpen className="mr-2 h-4 w-4 text-pink-500" />{book.author || "Unknown author"}</p>
                         {book.yearOfPublication && <p className="mt-1 text-sm text-gray-500">Published {book.yearOfPublication}</p>}
-                        {book.library?.name && <p className="mt-2 text-sm text-gray-500">Library: {book.library.name}</p>}
+                        {book.library?.name && <p className="mt-2 text-sm text-gray-500">Collection: {book.library.name}</p>}
                         <div className="mt-4 flex flex-wrap gap-3">
-                          <button onClick={() => addToWishlist(book)} className="inline-flex items-center rounded-xl border border-pink-200 px-4 py-2 font-semibold text-pink-600 hover:bg-pink-50"><Heart className="mr-2 h-4 w-4" />Wishlist</button>
-                          <button onClick={() => openBook(book)} className="inline-flex items-center rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 px-4 py-2 font-semibold text-white hover:shadow-lg"><BookOpen className="mr-2 h-4 w-4" />Open in LIBRIS</button>
+                          {book.source === "local" && <button onClick={() => addToWishlist(book)} className="inline-flex items-center rounded-xl border border-pink-200 px-4 py-2 font-semibold text-pink-600 hover:bg-pink-50"><Heart className="mr-2 h-4 w-4" />Wishlist</button>}
+                          <button onClick={() => openBook(book)} className="inline-flex items-center rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 px-4 py-2 font-semibold text-white hover:shadow-lg"><BookOpen className="mr-2 h-4 w-4" />Read Now on LIBRIS</button>
                         </div>
                       </div>
                     </div>
