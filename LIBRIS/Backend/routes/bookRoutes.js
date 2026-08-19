@@ -11,6 +11,7 @@ import {
   deleteBook,
   getBookById,
 } from "../controllers/bookController.js";
+import { platformBookMiddleware } from "../middleware/platformBookMiddleware.js";
 
 const router = express.Router();
 
@@ -22,9 +23,7 @@ router.post(
 );
 
 router.get("/feed", protect, authorize(["student", "librarian", "admin"]), getBooksFeed);
-
 router.get("/discovery", protect, authorize(["student", "librarian", "admin"]), getBookDiscovery);
-
 router.get("/library/:libraryId/books", protect, authorize(["student", "librarian"]), getBooksByLibrary);
 
 router.get("/search/local", localSearch);
@@ -48,6 +47,8 @@ router.get(
   "/:bookId",
   protect,
   authorize(["student", "librarian", "admin"]),
+  platformBookMiddleware,
   getBookById
 );
+
 export default router;
