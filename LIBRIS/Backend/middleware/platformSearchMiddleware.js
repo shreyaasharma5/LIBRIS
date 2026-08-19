@@ -86,7 +86,7 @@ const isNaturalLanguageRequest = (query) => {
 
 const extractRequestedTitle = (query) => {
   const clean = String(query || "").trim();
-  if (!clean || isNaturalLanguageRequest(clean)) return "";
+  if (!clean) return "";
 
   const patterns = [
     /(?:similar to|similar books? (?:to|like)|books like)\s+["“]?(.+?)["”]?$/i,
@@ -97,6 +97,8 @@ const extractRequestedTitle = (query) => {
     const match = clean.match(pattern);
     if (match?.[1]) return match[1].trim();
   }
+
+  if (isNaturalLanguageRequest(clean)) return "";
 
   if (clean.split(/\s+/).length <= 5 && !/[?!.]$/.test(clean)) {
     return clean;
@@ -141,7 +143,6 @@ export const platformSearchMiddleware = async (req, res, next) => {
   if (!originalQuery) return next();
 
   try {
-    // 1. Verify the books already owned by LIBRIS.
     const rawBooks = await Book.find({})
       .populate("library", "name location")
       .select(
@@ -162,17 +163,12 @@ export const platformSearchMiddleware = async (req, res, next) => {
       }
     }
 
-    // 2. Search the large legal full-text Gutenberg collection.
-    //    Gutendex is used for catalog discovery; actual readability is verified
-    //    against the Gutenberg mirror before a result is ever returned.
     const remoteVerified = await searchGutenberg(originalQuery, { limit: 12 });
     let verified = mergeUniqueBooks([...localVerified, ...remoteVerified]);
 
     const requestedTitle = extractRequestedTitle(originalQuery);
     const exact = findExactBook(verified, requestedTitle || originalQuery);
 
-    // 3. Exact title search wins. If the exact book exists in either supported
-    //    source and its full text was verified, it is immediately readable.
     if (exact && (!isNaturalLanguageRequest(originalQuery) || requestedTitle)) {
       return res.status(200).json({
         success: true,
@@ -189,7 +185,6 @@ export const platformSearchMiddleware = async (req, res, next) => {
       });
     }
 
-    // 4. Normal/natural-language discovery uses only verified readable books.
     const queryTokens = tokens(originalQuery);
     const ranked = [...verified]
       .map((book) => ({ book, score: scoreBook(book, queryTokens) }))
@@ -213,9 +208,6 @@ export const platformSearchMiddleware = async (req, res, next) => {
       });
     }
 
-    // 5. The exact book is not available. Build a recommendation candidate
-    //    pool from VERIFIED readable books only. Add popular Gutenberg titles
-    //    so a small local collection does not make recommendations empty.
     let recommendationCandidates = verified;
     if (requestedTitle && recommendationCandidates.length < 12) {
       const popularVerified = await searchGutenberg("", { limit: 24, popular: true });
@@ -261,6 +253,16 @@ export const platformSearchMiddleware = async (req, res, next) => {
     });
   } catch (error) {
     console.error("PLATFORM SEARCH ERROR:", error);
-    return next();
+
+    // Never fall through to the legacy metadata-only Open Library/Google
+    // Books search. A source failure must not turn metadata into a fake
+    // "Read" result. Return a safe, explicit availability failure instead.
+    return res.status(503).json({
+      success: false,
+      availabilityStatus: "unknown",
+      message: "Trusted full-text sources are temporarily unavailable. Please try again.",
+      books: [],
+      recommendations: [],
+    });
   }
 };
