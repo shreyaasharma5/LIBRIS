@@ -43,6 +43,19 @@ const verifyPlatformReadable = async (book) => {
     clearTimeout(timeout);
     const contentType = response.headers.get("content-type") || "";
     available = response.ok && (contentType.toLowerCase().includes("text") || contentType.toLowerCase().includes("octet-stream"));
+
+    if (!available) {
+      const getController = new AbortController();
+      const getTimeout = setTimeout(() => getController.abort(), 4000);
+      const getResponse = await fetch(getGutenbergTextUrl(id), {
+        method: "GET",
+        redirect: "follow",
+        headers: { Range: "bytes=0-1024", "User-Agent": "LIBRIS-Digital-Library/1.0" },
+        signal: getController.signal,
+      });
+      clearTimeout(getTimeout);
+      available = getResponse.ok;
+    }
   } catch {
     available = false;
   }
@@ -74,17 +87,14 @@ const scoreBook = (book, queryTokens) => {
 const extractRequestedTitle = (query) => {
   const clean = String(query || "").trim();
   if (!clean) return "";
-
   const patterns = [
     /(?:similar to|similar books? (?:to|like)|books like)\s+["“]?(.+?)["”]?$/i,
     /(?:is|for)\s+["“]?(.+?)["”]?\s+(?:available|available\?)/i,
   ];
-
   for (const pattern of patterns) {
     const match = clean.match(pattern);
     if (match?.[1]) return match[1].trim();
   }
-
   if (clean.split(/\s+/).length <= 5 && !/[?!.]$/.test(clean)) return clean;
   return "";
 };
