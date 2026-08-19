@@ -28,7 +28,7 @@ export const rankAvailableRecommendations = async (searchedTitle, availableBooks
     summary: book.summary || "",
   }));
 
-  const prompt = `You are the recommendation layer for LIBRIS.\n\nA student searched for a book that is not currently available on LIBRIS. Select the most relevant alternatives ONLY from the supplied candidate list. Never invent a title or ID. Prefer the same genre, subject, themes, reading goal, or audience.\n\nSearched book: ${searchedTitle}\n\nCandidates:\n${JSON.stringify(candidates)}\n\nReturn ONLY JSON in this exact shape:\n{"recommendedIds":["candidate-id"]}\nReturn at most 6 IDs and only IDs that appear in the candidate list.`;
+  const prompt = `You are the recommendation layer for LIBRIS.\n\nA student searched for a book that is not currently available on LIBRIS. Select alternatives ONLY from the supplied candidate list. Never invent a title or ID. Prefer the same genre, subject, themes, reading goal, or audience. If none of the candidates are meaningfully similar, return an empty list.\n\nSearched book: ${searchedTitle}\n\nCandidates:\n${JSON.stringify(candidates)}\n\nReturn ONLY JSON in this exact shape:\n{"recommendedIds":["candidate-id"]}\nReturn at most 6 IDs and only IDs that appear in the candidate list.`;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
