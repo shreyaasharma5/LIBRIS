@@ -1,6 +1,6 @@
 const GUTENDEX_API = "https://gutendex.com/books";
 const GUTENBERG_TEXT_BASE = "https://www.gutenberg.org/cache/epub";
-const REQUEST_TIMEOUT_MS = 7000;
+const REQUEST_TIMEOUT_MS = 3500;
 const VERIFY_CACHE_TTL = 30 * 60 * 1000;
 const verificationCache = new Map();
 
@@ -167,7 +167,9 @@ const dedupe = (books) => {
 
 const verifyCandidates = async (candidates, limit) => {
   const readable = [];
-  const concurrency = 5;
+  // Verification is deliberately concurrent and bounded. Searching should
+  // never wait through several serial 3.5s source checks.
+  const concurrency = 8;
 
   for (let index = 0; index < candidates.length && readable.length < limit; index += concurrency) {
     const batch = candidates.slice(index, index + concurrency);
@@ -229,6 +231,7 @@ export const searchGutenberg = async (query, { limit = 12, popular = false } = {
     });
   }
 
+  // Never verify an unnecessarily large candidate set for one search.
   const candidates = dedupe(raw).slice(0, Math.max(limit * 2, 12));
   return verifyCandidates(candidates, limit);
 };
