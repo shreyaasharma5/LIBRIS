@@ -10,6 +10,7 @@ import {
   Bookmark,
   Clock,
   BookOpen,
+  CheckCircle2,
 } from "lucide-react"
 import Navbar from "../components/Navbar"
 
@@ -20,13 +21,11 @@ const BookDetails = () => {
   const [book, setBook] = useState(null)
   const [similarBooks, setSimilarBooks] = useState([])
   const [error, setError] = useState(null)
-
   const [isInWishlist, setIsInWishlist] = useState(false)
   const [wishlist, setWishlist] = useState([])
   const [userId, setUserId] = useState(null)
 
-  const username =
-    localStorage.getItem("username") || "User"
+  const username = localStorage.getItem("username") || "User"
 
   useEffect(() => {
     const token = localStorage.getItem("token")
@@ -48,57 +47,31 @@ const BookDetails = () => {
     const token = localStorage.getItem("token")
 
     try {
-      const response = await axios.get(
-        `http://localhost:5000/api/books/${id}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      )
+      const response = await axios.get(`http://localhost:5000/api/books/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
 
       setBook(response.data.book)
-      setSimilarBooks(
-        response.data.similarBooks || []
-      )
+      setSimilarBooks(response.data.similarBooks || [])
     } catch {
-      setError(
-        "Failed to load book details. Please try again."
-      )
+      setError("Failed to load book details. Please try again.")
     }
   }
 
   const fetchWishlist = async () => {
     const token = localStorage.getItem("token")
-
     if (!token) return
 
     try {
-      const response = await axios.get(
-        "http://localhost:5000/api/wishlist",
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      )
+      const response = await axios.get("http://localhost:5000/api/wishlist", {
+        headers: { Authorization: `Bearer ${token}` },
+      })
 
-      const currentWishlist =
-        response.data.wishlist || []
-
+      const currentWishlist = response.data.wishlist || []
       setWishlist(currentWishlist)
-
-      setIsInWishlist(
-        currentWishlist.some(
-          (item) =>
-            String(item._id) === String(id)
-        )
-      )
+      setIsInWishlist(currentWishlist.some((item) => String(item._id) === String(id)))
     } catch (err) {
-      console.error(
-        "Error fetching wishlist:",
-        err
-      )
+      console.error("Error fetching wishlist:", err)
     }
   }
 
@@ -106,48 +79,28 @@ const BookDetails = () => {
     const token = localStorage.getItem("token")
 
     if (!token) {
-      alert(
-        "Please log in to manage your wishlist."
-      )
+      alert("Please log in to manage your wishlist.")
       return
     }
 
     try {
       if (isInWishlist) {
-        await axios.delete(
-          `http://localhost:5000/api/wishlist/remove/${id}`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        )
-
+        await axios.delete(`http://localhost:5000/api/wishlist/remove/${id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
         setIsInWishlist(false)
         alert("Book removed from wishlist.")
       } else {
-        await axios.post(
-          "http://localhost:5000/api/wishlist/add",
-          {
-            bookId: id,
-          },
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        )
-
+        await axios.post("http://localhost:5000/api/wishlist/add", { bookId: id }, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
         setIsInWishlist(true)
         alert("Book added to wishlist!")
       }
 
       fetchWishlist()
     } catch (err) {
-      alert(
-        err.response?.data?.message ||
-          "Failed to update wishlist. Try again."
-      )
+      alert(err.response?.data?.message || "Failed to update wishlist. Try again.")
     }
   }
 
@@ -155,271 +108,158 @@ const BookDetails = () => {
     const token = localStorage.getItem("token")
 
     if (!token || !userId) {
-      alert(
-        "Please log in as a student to borrow books."
-      )
+      alert("Please log in as a student to borrow books.")
       return
     }
 
     try {
-      const response = await axios.post(
-        "http://localhost:5000/api/request/borrow",
-        {
-          userId,
-          bookId: id,
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      )
+      const response = await axios.post("http://localhost:5000/api/request/borrow", {
+        userId,
+        bookId: id,
+      }, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
 
-      alert(
-        response.data.message ||
-          "Borrow request sent successfully."
-      )
+      alert(response.data.message || "Borrow request sent successfully.")
     } catch (err) {
-      alert(
-        err.response?.data?.message ||
-          "Failed to send borrow request."
-      )
+      alert(err.response?.data?.message || "Failed to send borrow request.")
     }
   }
 
   const handleReadBook = () => {
-    if (!book?.readUrl) {
-      alert(
-        "This book is not currently available for online reading."
-      )
+    if (!book?.platformReadable || !book?.readUrl) {
+      alert("This book is not currently available for online reading on LIBRIS.")
       return
     }
 
-    window.open(
-      book.readUrl,
-      "_blank",
-      "noopener,noreferrer"
-    )
+    navigate(book.readUrl)
   }
 
   if (error) {
-    return (
-      <div className="text-red-500 text-center mt-8">
-        {error}
-      </div>
-    )
+    return <div className="mt-8 text-center text-red-500">{error}</div>
   }
 
   if (!book) {
-    return (
-      <div className="text-center text-gray-500 mt-8">
-        Loading details...
-      </div>
-    )
+    return <div className="mt-8 text-center text-gray-500">Loading details...</div>
   }
+
+  const isReadable = Boolean(book.platformReadable && book.readUrl)
+  const isBorrowable = book.availability === "available" && book.quantity > 0
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50 to-pink-50">
       <Navbar username={username} />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-
-          {/* COVER */}
-          <div className="lg:col-span-3 relative">
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+          <div className="relative lg:col-span-3">
             <div className="sticky top-24">
-              <div className="relative group">
-
-                <div className="absolute -inset-1 bg-gradient-to-r from-pink-600 to-purple-600 rounded-lg blur opacity-25 group-hover:opacity-75 transition duration-1000 group-hover:duration-200" />
-
+              <div className="group relative">
+                <div className="absolute -inset-1 rounded-lg bg-gradient-to-r from-pink-600 to-purple-600 opacity-25 blur transition duration-1000 group-hover:opacity-75 group-hover:duration-200" />
                 <div className="relative">
                   {book.coverImageUrl ? (
-                    <img
-                      src={book.coverImageUrl}
-                      alt={book.title}
-                      className="w-full h-auto rounded-lg shadow-xl object-cover aspect-[2/3]"
-                    />
+                    <img src={book.coverImageUrl} alt={book.title} className="aspect-[2/3] h-auto w-full rounded-lg object-cover shadow-xl" />
                   ) : (
-                    <div className="w-full aspect-[2/3] rounded-lg bg-gray-100 flex items-center justify-center text-gray-400">
-                      No Cover
-                    </div>
+                    <div className="flex aspect-[2/3] w-full items-center justify-center rounded-lg bg-gray-100 text-gray-400">No Cover</div>
                   )}
                 </div>
               </div>
 
               <button
                 onClick={toggleWishlist}
-                className={`absolute top-4 right-4 p-3 rounded-full shadow-lg backdrop-blur-md transition-all duration-300 ${
-                  isInWishlist
-                    ? "bg-white text-white"
-                    : "bg-white/80 text-gray-700 hover:bg-pink-100"
-                }`}
+                className={`absolute right-4 top-4 rounded-full p-3 shadow-lg backdrop-blur-md transition-all duration-300 ${isInWishlist ? "bg-white text-white" : "bg-white/80 text-gray-700 hover:bg-pink-100"}`}
               >
-                <Heart
-                  className={`w-6 h-6 transition-all duration-300 ${
-                    isInWishlist
-                      ? "fill-red-500 stroke-white"
-                      : "fill-none stroke-current"
-                  }`}
-                />
+                <Heart className={`h-6 w-6 transition-all duration-300 ${isInWishlist ? "fill-red-500 stroke-white" : "fill-none stroke-current"}`} />
               </button>
             </div>
           </div>
 
-          {/* DETAILS */}
-          <div className="lg:col-span-6 space-y-6">
-
+          <div className="space-y-6 lg:col-span-6">
             <div className="flex flex-wrap gap-2">
-              <span
-                className={`px-3 py-1 text-sm font-medium rounded-full flex items-center ${
-                  book.availability === "available" &&
-                  book.quantity > 0
-                    ? "bg-emerald-100 text-emerald-700"
-                    : "bg-gray-100 text-gray-600"
-                }`}
-              >
-                <BookOpen className="w-4 h-4 mr-1" />
-
-                {book.availability === "available" &&
-                book.quantity > 0
-                  ? `${book.quantity} available`
-                  : "Currently unavailable"}
+              <span className={`flex items-center rounded-full px-3 py-1 text-sm font-medium ${isReadable ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-600"}`}>
+                {isReadable ? <CheckCircle2 className="mr-1 h-4 w-4" /> : <BookOpen className="mr-1 h-4 w-4" />}
+                {isReadable ? "Available to Read" : "Currently unavailable"}
               </span>
 
-              <span className="px-3 py-1 bg-purple-100 text-purple-700 text-sm font-medium rounded-full flex items-center">
-                <Bookmark className="w-4 h-4 mr-1" />
+              <span className="flex items-center rounded-full bg-purple-100 px-3 py-1 text-sm font-medium text-purple-700">
+                <Bookmark className="mr-1 h-4 w-4" />
                 {book.category}
               </span>
 
-              {book.onlineAvailable && (
-                <span className="px-3 py-1 bg-blue-100 text-blue-700 text-sm font-medium rounded-full flex items-center">
-                  <BookOpen className="w-4 h-4 mr-1" />
+              {isReadable && (
+                <span className="flex items-center rounded-full bg-blue-100 px-3 py-1 text-sm font-medium text-blue-700">
+                  <BookOpen className="mr-1 h-4 w-4" />
                   Online reading
                 </span>
               )}
             </div>
 
-            <h1 className="text-5xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-pink-600 to-purple-600">
-              {book.title}
-            </h1>
+            <h1 className="bg-gradient-to-r from-pink-600 to-purple-600 bg-clip-text text-5xl font-extrabold text-transparent">{book.title}</h1>
 
-            <p className="text-xl">
-              By{" "}
-              <span className="font-semibold text-gray-800">
-                {book.author}
-              </span>
-            </p>
+            <p className="text-xl">By <span className="font-semibold text-gray-800">{book.author}</span></p>
 
-            <div className="flex items-center gap-3 bg-yellow-50 p-3 rounded-lg w-fit">
-              <span className="text-yellow-600 flex items-center font-medium">
-                <Star className="w-5 h-5 fill-yellow-500 stroke-yellow-500 mr-1" />
-
+            <div className="flex w-fit items-center gap-3 rounded-lg bg-yellow-50 p-3">
+              <span className="flex items-center font-medium text-yellow-600">
+                <Star className="mr-1 h-5 w-5 fill-yellow-500 stroke-yellow-500" />
                 {(book.rating ?? 4.5).toFixed(1)}/5
               </span>
             </div>
 
             <div className="prose prose-lg max-w-none">
-              <p className="text-gray-700 leading-relaxed">
-                {book.description ||
-                  "No description available."}
-              </p>
-
-              <h3 className="text-2xl font-bold text-gray-900 mt-8 mb-4">
-                Summary
-              </h3>
-
-              <p className="text-gray-700 leading-relaxed">
-                {book.summary ||
-                  "No summary available."}
-              </p>
+              <p className="leading-relaxed text-gray-700">{book.description || "No description available."}</p>
+              <h3 className="mt-8 mb-4 text-2xl font-bold text-gray-900">Summary</h3>
+              <p className="leading-relaxed text-gray-700">{book.summary || "No summary available."}</p>
             </div>
 
-            <div className="flex flex-wrap gap-4 mt-8">
-
+            <div className="mt-8 flex flex-wrap gap-4">
               <button
                 onClick={handleBorrowRequest}
-                disabled={
-                  book.availability !==
-                    "available" ||
-                  book.quantity <= 0
-                }
-                className="bg-gradient-to-r from-pink-600 to-purple-600 text-white px-8 py-3 rounded-full hover:shadow-lg transition-all duration-300 flex items-center font-medium disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!isBorrowable}
+                className="flex items-center rounded-full bg-gradient-to-r from-pink-600 to-purple-600 px-8 py-3 font-medium text-white transition-all duration-300 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <ShoppingCart className="w-5 h-5 mr-2" />
+                <ShoppingCart className="mr-2 h-5 w-5" />
                 Borrow Book
               </button>
 
-              {book.readUrl && (
-                <button
-                  onClick={handleReadBook}
-                  className="bg-white border-2 border-purple-200 text-gray-800 px-8 py-3 rounded-full hover:border-purple-400 hover:shadow-lg transition-all duration-300 flex items-center font-medium"
-                >
-                  <BookOpen className="w-5 h-5 mr-2" />
+              {isReadable && (
+                <button onClick={handleReadBook} className="flex items-center rounded-full border-2 border-purple-200 bg-white px-8 py-3 font-medium text-gray-800 transition-all duration-300 hover:border-purple-400 hover:shadow-lg">
+                  <BookOpen className="mr-2 h-5 w-5" />
                   Read Online
                 </button>
               )}
 
-              <button className="bg-white border-2 border-purple-200 text-gray-800 px-8 py-3 rounded-full hover:border-purple-400 hover:shadow-lg transition-all duration-300 flex items-center font-medium">
-                <RefreshCw className="w-5 h-5 mr-2" />
+              <button className="flex items-center rounded-full border-2 border-purple-200 bg-white px-8 py-3 font-medium text-gray-800 transition-all duration-300 hover:border-purple-400 hover:shadow-lg">
+                <RefreshCw className="mr-2 h-5 w-5" />
                 Return Book
               </button>
             </div>
           </div>
 
-          {/* SIMILAR BOOKS */}
           <div className="lg:col-span-3">
-            <div className="bg-white/80 backdrop-blur-sm p-6 rounded-2xl shadow-xl border border-purple-100">
-
-              <h3 className="text-2xl font-bold mb-6 text-gray-800 flex items-center">
-                <Clock className="w-5 h-5 mr-2 text-purple-600" />
+            <div className="rounded-2xl border border-purple-100 bg-white/80 p-6 shadow-xl backdrop-blur-sm">
+              <h3 className="mb-6 flex items-center text-2xl font-bold text-gray-800">
+                <Clock className="mr-2 h-5 w-5 text-purple-600" />
                 More like this
               </h3>
 
               {similarBooks.length === 0 ? (
-                <p className="text-gray-500">
-                  No similar books found.
-                </p>
+                <p className="text-gray-500">No similar books found.</p>
               ) : (
                 <div className="space-y-6">
-                  {similarBooks
-                    .filter(
-                      (similarBook) =>
-                        similarBook.coverImageUrl
-                    )
-                    .map((similarBook) => (
-                      <div
-                        key={similarBook._id}
-                        className="group flex gap-3 cursor-pointer hover:bg-purple-50 p-2 rounded-lg transition-all duration-300"
-                        onClick={() =>
-                          navigate(
-                            `/book/${similarBook._id}`
-                          )
-                        }
-                      >
-                        <img
-                          src={
-                            similarBook.coverImageUrl
-                          }
-                          alt={similarBook.title}
-                          className="w-16 h-24 object-cover rounded-md shadow-md group-hover:shadow-lg transition-all"
-                        />
-
-                        <div className="flex flex-col justify-center">
-                          <h4 className="font-semibold text-gray-900 group-hover:text-purple-700 transition-colors">
-                            {similarBook.title}
-                          </h4>
-
-                          <p className="text-sm text-gray-600">
-                            {similarBook.author}
-                          </p>
-                        </div>
+                  {similarBooks.filter((similarBook) => similarBook.coverImageUrl).map((similarBook) => (
+                    <div key={similarBook._id} className="group flex cursor-pointer gap-3 rounded-lg p-2 transition-all duration-300 hover:bg-purple-50" onClick={() => navigate(`/book/${similarBook._id}`)}>
+                      <img src={similarBook.coverImageUrl} alt={similarBook.title} className="h-24 w-16 rounded-md object-cover shadow-md transition-all group-hover:shadow-lg" />
+                      <div className="flex flex-col justify-center">
+                        <h4 className="font-semibold text-gray-900 transition-colors group-hover:text-purple-700">{similarBook.title}</h4>
+                        <p className="text-sm text-gray-600">{similarBook.author}</p>
+                        <span className="mt-1 text-xs font-semibold text-emerald-600">✓ Read on LIBRIS</span>
                       </div>
-                    ))}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
           </div>
-
         </div>
       </div>
     </div>
