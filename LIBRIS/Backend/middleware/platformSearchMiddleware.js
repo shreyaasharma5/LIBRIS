@@ -11,17 +11,8 @@ const stopWords = new Set([
   "can", "you", "give", "show", "looking"
 ]);
 
-const normalize = (value) =>
-  String(value || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
-const tokens = (value) =>
-  normalize(value)
-    .split(" ")
-    .filter((token) => token.length > 1 && !stopWords.has(token));
+const normalize = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+const tokens = (value) => normalize(value).split(" ").filter((token) => token.length > 1 && !stopWords.has(token));
 
 const getGutenbergId = (readUrl) => {
   const value = String(readUrl || "").trim();
@@ -29,8 +20,7 @@ const getGutenbergId = (readUrl) => {
   return match?.[1] || null;
 };
 
-const getGutenbergTextUrl = (id) =>
-  `https://www.gutenberg.org/cache/epub/${id}/pg${id}.txt`;
+const getGutenbergTextUrl = (id) => `https://www.gutenberg.org/cache/epub/${id}/pg${id}.txt`;
 
 const verifyPlatformReadable = async (book) => {
   const id = getGutenbergId(book?.readUrl);
@@ -38,28 +28,21 @@ const verifyPlatformReadable = async (book) => {
 
   const cacheKey = `${book._id}:${id}`;
   const cached = availabilityCache.get(cacheKey);
-  if (cached && Date.now() - cached.checkedAt < AVAILABILITY_CACHE_TTL) {
-    return cached.available;
-  }
+  if (cached && Date.now() - cached.checkedAt < AVAILABILITY_CACHE_TTL) return cached.available;
 
   let available = false;
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
-
     const response = await fetch(getGutenbergTextUrl(id), {
       method: "HEAD",
       redirect: "follow",
       signal: controller.signal,
       headers: { "User-Agent": "LIBRIS-Digital-Library/1.0" },
     });
-
     clearTimeout(timeout);
     const contentType = response.headers.get("content-type") || "";
-    available = response.ok && (
-      contentType.toLowerCase().includes("text") ||
-      contentType.toLowerCase().includes("octet-stream")
-    );
+    available = response.ok && (contentType.toLowerCase().includes("text") || contentType.toLowerCase().includes("octet-stream"));
   } catch {
     available = false;
   }
@@ -68,33 +51,24 @@ const verifyPlatformReadable = async (book) => {
   return available;
 };
 
-const buildSearchText = (book) =>
-  [book.title, book.author, book.category, book.description, book.summary]
-    .map(normalize)
-    .filter(Boolean)
-    .join(" ");
+const buildSearchText = (book) => [book.title, book.author, book.category, book.description, book.summary].map(normalize).filter(Boolean).join(" ");
 
 const scoreBook = (book, queryTokens) => {
   if (!queryTokens.length) return 0;
-
   const titleTokens = new Set(tokens(book.title));
   const authorTokens = new Set(tokens(book.author));
   const textTokens = new Set(tokens(buildSearchText(book)));
-
   let score = 0;
   for (const token of queryTokens) {
     if (titleTokens.has(token)) score += 12;
     else if (authorTokens.has(token)) score += 8;
     else if (textTokens.has(token)) score += 3;
   }
-
   const normalizedQuery = queryTokens.join(" ");
   const normalizedTitle = normalize(book.title);
   if (normalizedTitle === normalizedQuery) score += 100;
   if (normalizedTitle.includes(normalizedQuery)) score += 40;
-
-  score += Number(book.rating || 0);
-  return score;
+  return score + Number(book.rating || 0);
 };
 
 const extractRequestedTitle = (query) => {
@@ -111,10 +85,7 @@ const extractRequestedTitle = (query) => {
     if (match?.[1]) return match[1].trim();
   }
 
-  if (clean.split(/\s+/).length <= 5 && !/[?!.]$/.test(clean)) {
-    return clean;
-  }
-
+  if (clean.split(/\s+/).length <= 5 && !/[?!.]$/.test(clean)) return clean;
   return "";
 };
 
@@ -124,7 +95,7 @@ const cleanResponseBook = (book) => ({
   source: "local",
   platformReadable: true,
   availability: "online",
-  readUrl: null,
+  readUrl: `/reader/${String(book._id)}`,
   infoUrl: null,
 });
 
@@ -135,28 +106,20 @@ export const platformSearchMiddleware = async (req, res, next) => {
   try {
     const rawBooks = await Book.find({})
       .populate("library", "name location")
-      .select(
-        "title author isbn category description summary yearOfPublication coverImageUrl rating quantity availability library readUrl infoUrl"
-      )
+      .select("title author isbn category description summary yearOfPublication coverImageUrl rating quantity availability library readUrl infoUrl")
       .lean();
 
     const verified = [];
-
     for (const book of rawBooks) {
       if (await verifyPlatformReadable(book)) verified.push(book);
     }
 
     const requestedTitle = extractRequestedTitle(originalQuery);
     const normalizedRequestedTitle = normalize(requestedTitle);
-
     const exact = normalizedRequestedTitle
       ? verified.find((book) => {
           const title = normalize(book.title);
-          return (
-            title === normalizedRequestedTitle ||
-            title.includes(normalizedRequestedTitle) ||
-            normalizedRequestedTitle.includes(title)
-          );
+          return title === normalizedRequestedTitle || title.includes(normalizedRequestedTitle) || normalizedRequestedTitle.includes(title);
         })
       : null;
 
