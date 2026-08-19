@@ -6,6 +6,7 @@ import {
 } from "../services/legalBookSourceService.js";
 
 const AVAILABILITY_CACHE_TTL = 30 * 60 * 1000;
+const RECOMMENDATION_SOURCE_BUDGET_MS = 4500;
 const availabilityCache = new Map();
 
 const stopWords = new Set([
@@ -138,6 +139,20 @@ const findExactBook = (books, requestedTitle) => {
   }) || null;
 };
 
+const withSoftTimeout = async (promise, timeoutMs) => {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve([]), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const platformSearchMiddleware = async (req, res, next) => {
   const originalQuery = String(req.query?.query || "").trim();
   if (!originalQuery) return next();
@@ -150,20 +165,26 @@ export const platformSearchMiddleware = async (req, res, next) => {
       )
       .lean();
 
-    const localVerified = [];
-    for (const book of rawBooks) {
-      if (await verifyLocalReadable(book)) {
-        localVerified.push({
+    // Local books are only eligible when their reader source can actually be
+    // verified. Metadata, a cover, or a database record is never enough.
+    const localVerifiedResults = await Promise.all(
+      rawBooks.map(async (book) => {
+        if (!(await verifyLocalReadable(book))) return null;
+        return {
           ...book,
           _id: String(book._id),
           source: "local",
           sourceId: String(book._id),
           provider: "LIBRIS Collection",
-        });
-      }
-    }
+        };
+      })
+    );
 
-    const remoteVerified = await searchGutenberg(originalQuery, { limit: 12 });
+    const localVerified = localVerifiedResults.filter(Boolean);
+
+    // Keep the primary search fast. We only wait for verification of books
+    // returned for the actual query instead of scanning a large popular page.
+    const remoteVerified = await searchGutenberg(originalQuery, { limit: 8 });
     let verified = mergeUniqueBooks([...localVerified, ...remoteVerified]);
 
     const requestedTitle = extractRequestedTitle(originalQuery);
@@ -209,11 +230,21 @@ export const platformSearchMiddleware = async (req, res, next) => {
     }
 
     let recommendationCandidates = verified;
-    if (requestedTitle && recommendationCandidates.length < 12) {
-      const popularVerified = await searchGutenberg("", { limit: 24, popular: true });
+
+    // IMPORTANT: do not block the main search for a huge popular-source scan.
+    // If the exact book is unavailable, use already verified candidates first.
+    // A small, time-bounded popular lookup may add more verified candidates,
+    // but a slow external source must never turn a normal search into a 20s
+    // timeout.
+    if (requestedTitle && recommendationCandidates.length < 6) {
+      const popularPromise = searchGutenberg("", { limit: 6, popular: true });
+      const popularVerified = await withSoftTimeout(
+        popularPromise,
+        RECOMMENDATION_SOURCE_BUDGET_MS
+      );
       recommendationCandidates = mergeUniqueBooks([
         ...recommendationCandidates,
-        ...popularVerified,
+        ...(Array.isArray(popularVerified) ? popularVerified : []),
       ]);
     }
 
@@ -254,9 +285,9 @@ export const platformSearchMiddleware = async (req, res, next) => {
   } catch (error) {
     console.error("PLATFORM SEARCH ERROR:", error);
 
-    // Never fall through to the legacy metadata-only Open Library/Google
-    // Books search. A source failure must not turn metadata into a fake
-    // "Read" result. Return a safe, explicit availability failure instead.
+    // Never fall through to legacy metadata-only search providers. If the
+    // trusted verification pipeline itself fails, explicitly report that
+    // state rather than pretending a metadata result is readable.
     return res.status(503).json({
       success: false,
       availabilityStatus: "unknown",
