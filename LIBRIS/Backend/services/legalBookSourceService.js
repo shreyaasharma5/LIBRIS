@@ -1,5 +1,5 @@
 const GUTENDEX_API = "https://gutendex.com/books";
-const GUTENBERG_MIRROR = "https://aleph.gutenberg.org";
+const GUTENBERG_TEXT_BASE = "https://www.gutenberg.org/cache/epub";
 const REQUEST_TIMEOUT_MS = 7000;
 const VERIFY_CACHE_TTL = 30 * 60 * 1000;
 const verificationCache = new Map();
@@ -27,8 +27,17 @@ const withTimeout = async (url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) =>
   }
 };
 
-const getTextMirrorUrl = (id) =>
-  `${GUTENBERG_MIRROR}/cache/epub/${id}/pg${id}.txt`;
+const getFallbackTextUrl = (id) =>
+  `${GUTENBERG_TEXT_BASE}/${id}/pg${id}.txt`;
+
+const getTextFormatUrl = (book) => {
+  const formats = book?.formats || {};
+  const entry = Object.entries(formats).find(([mime, url]) =>
+    String(mime).toLowerCase().startsWith("text/plain") && Boolean(url)
+  );
+
+  return entry?.[1] || (book?.id ? getFallbackTextUrl(book.id) : null);
+};
 
 const getCoverUrl = (book) =>
   book?.formats?.["image/jpeg"] ||
@@ -72,18 +81,17 @@ const toPlatformBook = (book) => ({
 
 const hasUsPublicDomainStatus = (book) => book?.copyright === false;
 
-const hasReadableTextFormat = (book) => {
-  const formats = book?.formats || {};
-  return Object.keys(formats).some((mime) =>
-    String(mime).toLowerCase().startsWith("text/plain")
-  );
-};
+const hasReadableTextFormat = (book) => Boolean(getTextFormatUrl(book));
 
 export const verifyGutenbergReadable = async (bookOrId) => {
-  const id = typeof bookOrId === "object" ? bookOrId?.id : bookOrId;
+  const book = typeof bookOrId === "object" ? bookOrId : null;
+  const id = book ? book.id : bookOrId;
   if (!id) return false;
 
-  const key = String(id);
+  const textUrl = getTextFormatUrl(book || { id });
+  if (!textUrl) return false;
+
+  const key = `${String(id)}:${textUrl}`;
   const cached = verificationCache.get(key);
   if (cached && Date.now() - cached.checkedAt < VERIFY_CACHE_TTL) {
     return cached.available;
@@ -92,7 +100,7 @@ export const verifyGutenbergReadable = async (bookOrId) => {
   let available = false;
   try {
     const response = await withTimeout(
-      getTextMirrorUrl(key),
+      textUrl,
       {
         method: "GET",
         headers: {
@@ -110,9 +118,11 @@ export const verifyGutenbergReadable = async (bookOrId) => {
       available =
         sample.trim().length > 1000 &&
         !normalized.includes("404 not found") &&
-        !normalized.includes("access denied");
+        !normalized.includes("access denied") &&
+        !normalized.includes("page not found");
     }
-  } catch {
+  } catch (error) {
+    console.warn(`GUTENBERG VERIFY FAILED [${id}]:`, error.message);
     available = false;
   }
 
@@ -243,8 +253,20 @@ export const getGutenbergText = async (id) => {
   const cleanId = String(id || "").replace(/[^0-9]/g, "");
   if (!cleanId) return null;
 
+  const results = await fetchGutendex({
+    ids: cleanId,
+    copyright: "false",
+    mime_type: "text/",
+  });
+  const book = results[0];
+
+  if (!book || !hasUsPublicDomainStatus(book) || !hasReadableTextFormat(book)) {
+    return null;
+  }
+
+  const textUrl = getTextFormatUrl(book);
   const response = await withTimeout(
-    getTextMirrorUrl(cleanId),
+    textUrl,
     {
       headers: {
         Accept: "text/plain",
@@ -263,6 +285,7 @@ export const getGutenbergText = async (id) => {
     source: "Project Gutenberg",
     sourceBookId: cleanId,
     sourceUrl: `https://www.gutenberg.org/ebooks/${cleanId}`,
+    textUrl,
     licenseNotice:
       "This eBook is provided under the Project Gutenberg License. Copyright status can vary by country; users outside the United States should check local law.",
   };
