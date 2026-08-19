@@ -141,11 +141,13 @@ export const platformSearchMiddleware = async (req, res, next) => {
       .filter((item) => item.score > 0)
       .map((item) => item.book);
 
-    let recommendations = (exact ? verified : ranked)
-      .filter((book) => !exact || String(book._id) !== String(exact._id))
-      .slice(0, 6);
+    let recommendations = [];
 
-    if (!exact && requestedTitle && verified.length) {
+    if (exact) {
+      recommendations = verified
+        .filter((book) => String(book._id) !== String(exact._id))
+        .slice(0, 6);
+    } else if (requestedTitle && verified.length) {
       const recommendedIds = await rankAvailableRecommendations(requestedTitle, verified);
       if (recommendedIds.length) {
         const order = new Map(recommendedIds.map((id, index) => [String(id), index]));
