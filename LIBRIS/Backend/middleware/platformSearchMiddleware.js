@@ -1,4 +1,5 @@
 import Book from "../models/book.js";
+import { rankAvailableRecommendations } from "../services/recommendationService.js";
 
 const AVAILABILITY_CACHE_TTL = 10 * 60 * 1000;
 const availabilityCache = new Map();
@@ -140,10 +141,22 @@ export const platformSearchMiddleware = async (req, res, next) => {
       .filter((item) => item.score > 0)
       .map((item) => item.book);
 
-    const recommendations = (exact ? verified : ranked)
+    let recommendations = (exact ? verified : ranked)
       .filter((book) => !exact || String(book._id) !== String(exact._id))
-      .slice(0, 6)
-      .map(cleanResponseBook);
+      .slice(0, 6);
+
+    if (!exact && requestedTitle && verified.length) {
+      const recommendedIds = await rankAvailableRecommendations(requestedTitle, verified);
+      if (recommendedIds.length) {
+        const order = new Map(recommendedIds.map((id, index) => [String(id), index]));
+        recommendations = [...verified]
+          .filter((book) => order.has(String(book._id)))
+          .sort((a, b) => order.get(String(a._id)) - order.get(String(b._id)))
+          .slice(0, 6);
+      }
+    }
+
+    const recommendationResponse = recommendations.map(cleanResponseBook);
 
     if (exact) {
       return res.status(200).json({
@@ -153,7 +166,7 @@ export const platformSearchMiddleware = async (req, res, next) => {
         searchedTitle: exact.title,
         count: 1,
         books: [cleanResponseBook(exact)],
-        recommendations,
+        recommendations: recommendationResponse,
         providers: { local: true, openLibrary: false, googleBooks: false },
       });
     }
@@ -166,7 +179,7 @@ export const platformSearchMiddleware = async (req, res, next) => {
         searchedTitle: requestedTitle,
         count: 0,
         books: [],
-        recommendations,
+        recommendations: recommendationResponse,
         providers: { local: false, openLibrary: false, googleBooks: false },
       });
     }
