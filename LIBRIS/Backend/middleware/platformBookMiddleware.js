@@ -10,10 +10,7 @@ export const platformBookMiddleware = async (req, res, next) => {
   if (!bookId) return next();
 
   try {
-    const book = await Book.findById(bookId)
-      .populate("library", "name location")
-      .lean();
-
+    const book = await Book.findById(bookId).populate("library", "name location").lean();
     if (!book) return next();
 
     const gutenbergId = getGutenbergId(book.readUrl);
@@ -37,7 +34,7 @@ export const platformBookMiddleware = async (req, res, next) => {
         source: "local",
         platformReadable: true,
         onlineAvailable: true,
-        readUrl: null,
+        readUrl: `/reader/${String(book._id)}`,
         infoUrl: null,
         availability: "online",
       },
@@ -47,7 +44,7 @@ export const platformBookMiddleware = async (req, res, next) => {
         source: "local",
         platformReadable: true,
         onlineAvailable: true,
-        readUrl: null,
+        readUrl: `/reader/${String(item._id)}`,
         infoUrl: null,
         availability: "online",
       })),
