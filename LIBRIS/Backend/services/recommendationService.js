@@ -1,7 +1,7 @@
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-const REQUEST_TIMEOUT_MS = 10000;
-const CONTEXT_TIMEOUT_MS = 5000;
+const REQUEST_TIMEOUT_MS = 5000;
+const CONTEXT_TIMEOUT_MS = 2500;
 
 const safeString = (value) => (typeof value === "string" ? value.trim() : "");
 
