@@ -1,1 +1,34 @@
-LIBRIS.zip
+# Dependencies
+node_modules/
+
+# Build / generated output
+dist/
+build/
+coverage/
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local OS / editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Archives / local project backups
+*.zip
+*.tar
+*.gz
+
+# Temporary files
+*.tmp
+*.temp
