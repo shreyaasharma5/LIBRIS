@@ -1,40 +1,75 @@
-import 'dotenv/config';
-import express from 'express';
-import cors from 'cors';
-import connectDB from './config/db.js';
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import connectDB from "./config/db.js";
 
-import authRoutes from './routes/authRoutes.js';
-import libraryRoutes from './routes/libraryRoutes.js';
-import bookRoutes from './routes/bookRoutes.js';
-import requestRoutes from './routes/requestRoutes.js';
-import adminRoutes from './routes/adminRoutes.js';
-import wishlistRoutes from './routes/wishlistRoutes.js';
-import readingRoutes from './routes/readingRoutes.js';
-import { platformSearchMiddleware } from './middleware/platformSearchMiddleware.js';
+import authRoutes from "./routes/authRoutes.js";
+import libraryRoutes from "./routes/libraryRoutes.js";
+import bookRoutes from "./routes/bookRoutes.js";
+import requestRoutes from "./routes/requestRoutes.js";
+import adminRoutes from "./routes/adminRoutes.js";
+import wishlistRoutes from "./routes/wishlistRoutes.js";
+import readingRoutes from "./routes/readingRoutes.js";
+import recommendationRoutes from "./routes/recommendationRoutes.js";
+import smartReadingRoutes from "./routes/smartReadingRoutes.js";
+import journeyRoutes from "./routes/journeyRoutes.js";
+import learningRoutes from "./routes/learningRoutes.js";
+import { platformSearchMiddleware } from "./middleware/platformSearchMiddleware.js";
 
-connectDB();
+const requiredEnv = ["MONGO_URI", "JWT_SECRET"];
+for (const key of requiredEnv) {
+  const value = process.env[key]?.trim();
+  if (!value || value.startsWith("replace_with_")) {
+    console.error(`\nLIBRIS CONFIGURATION ERROR: ${key} is missing or still has its example placeholder.`);
+    console.error("Copy Backend/.env.example to Backend/.env and fill in all required values.\n");
+    process.exit(1);
+  }
+}
 
 const app = express();
-app.use(express.json());
-app.use(cors());
+app.disable("x-powered-by");
+app.use(cors({
+  origin: ["http://localhost:5173", "http://127.0.0.1:5173"],
+}));
+app.use(express.json({ limit: "1mb" }));
 
-app.get('/', (req, res) => {
-  res.send('Hello, World!');
+app.get("/", (_req, res) => {
+  res.status(200).json({ service: "LIBRIS API", status: "ok" });
+});
+app.get("/api/health", (_req, res) => {
+  res.status(200).json({ status: "ok" });
 });
 
-app.use('/api/auth', authRoutes);
-app.use('/api/libraries', libraryRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api/libraries", libraryRoutes);
+app.use("/api/books/search/global", platformSearchMiddleware);
+app.use("/api/books", bookRoutes);
+app.use("/api/request", requestRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/wishlist", wishlistRoutes);
+app.use("/api/reading", readingRoutes);
+app.use("/api/recommendations", recommendationRoutes);
+app.use("/api/smart-reading", smartReadingRoutes);
+app.use("/api/learning", learningRoutes);
+app.use("/api/journey", journeyRoutes);
 
-// Home search now returns only books with verified platform-readable content.
-app.use('/api/books/search/global', platformSearchMiddleware);
-
-app.use('/api/books', bookRoutes);
-app.use('/api/request', requestRoutes);
-app.use('/api/admin', adminRoutes);
-app.use('/api/wishlist', wishlistRoutes);
-app.use('/api/reading', readingRoutes);
-
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
+app.use((err, _req, res, _next) => {
+  console.error("LIBRIS API error:", err);
+  const status = Number(err.status || err.statusCode) || 500;
+  res.status(status).json({
+    message: status >= 500 ? "A server error occurred. Check the Backend terminal." : err.message,
+  });
 });
+
+const PORT = Number(process.env.PORT) || 5001;
+
+try {
+  await connectDB();
+  app.listen(PORT, () => {
+    console.log(`LIBRIS API is running at http://localhost:${PORT}`);
+    console.log("MongoDB connection is ready.");
+  });
+} catch (error) {
+  console.error("LIBRIS could not start because MongoDB connection failed:", error.message);
+  process.exit(1);
+}

@@ -23,7 +23,7 @@ const LibraryDetails = () => {
       const token = localStorage.getItem("token")
 
       try {
-        const response = await axios.get(`http://localhost:5000/api/books/library/${id}/books`, {
+        const response = await axios.get(`http://localhost:5001/api/books/library/${id}/books`, {
           headers: {
             Authorization: `Bearer ${token}`,
           },

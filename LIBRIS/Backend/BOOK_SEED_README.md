@@ -40,3 +40,28 @@ The frontend removes duplicate books between sections.
 ## Important
 
 Do not commit `.env` files or database credentials to GitHub.
+
+
+## LIBRIS Resource Network
+
+The catalogue is intentionally split between resources that can be read inside LIBRIS and resources that are legitimately readable on an external provider. LIBRIS stores metadata and verified access information; it does not claim to host every resource.
+
+### Expand the catalogue
+
+From `Backend/`:
+
+```bash
+npm run catalog:expand
+```
+
+This imports up to 1,000 new English public-domain Gutenberg records and marks their access sources for verification.
+
+For educational resources:
+
+```bash
+npm run catalog:educational
+```
+
+The current educational seed contains verified OpenStax external-reading resources.
+
+After ingestion, run the existing access-sync workflow before relying on `full-read` access in the UI.

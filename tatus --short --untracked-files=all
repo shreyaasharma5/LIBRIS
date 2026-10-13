@@ -1,0 +1,74 @@
+warning: in the working copy of 'LIBRIS/.gitignore', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/.env.example', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/BOOK_SEED_README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/config/db.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/controllers/adminController.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/controllers/authController.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/controllers/bookController.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/controllers/libraryController.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/controllers/readingController.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/controllers/requestController.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/index.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/middleware/platformBookMiddleware.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/middleware/platformSearchMiddleware.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/models/book.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/models/user.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/package-lock.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/package.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/routes/authRoutes.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/seedBooks.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Backend/services/recommendationService.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Frontend/src/App.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Frontend/src/api.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Frontend/src/components/Navbar.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Frontend/src/pages/book-details.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Frontend/src/pages/book-unavailable.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Frontend/src/pages/book.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Frontend/src/pages/home.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Frontend/src/pages/login.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'LIBRIS/Frontend/src/pages/reader.jsx', LF will be replaced by CRLF the next time Git touches it
+ LIBRIS/.gitignore                                  |    4 [32m+[m[31m-[m
+ LIBRIS/Backend/.env.example                        |   23 [32m+[m[31m-[m
+ LIBRIS/Backend/BOOK_SEED_README.md                 |   25 [32m+[m
+ LIBRIS/Backend/config/db.js                        |   23 [32m+[m[31m-[m
+ LIBRIS/Backend/controllers/adminController.js      |    2 [32m+[m[31m-[m
+ LIBRIS/Backend/controllers/authController.js       |  560 [32m++[m[31m-[m
+ LIBRIS/Backend/controllers/bookController.js       |  940 [32m+++[m[31m--[m
+ LIBRIS/Backend/controllers/libraryController.js    |    2 [32m+[m[31m-[m
+ LIBRIS/Backend/controllers/readingController.js    |  696 [32m+++[m[31m-[m
+ LIBRIS/Backend/controllers/requestController.js    |    2 [32m+[m[31m-[m
+ LIBRIS/Backend/controllers/wishlistController.js   |  211 [32m+[m[31m-[m
+ LIBRIS/Backend/index.js                            |   99 [32m+[m[31m-[m
+ LIBRIS/Backend/middleware/aiSearchMiddleware.js    |    7 [32m+[m[31m-[m
+ .../Backend/middleware/platformBookMiddleware.js   |  164 [32m+[m[31m-[m
+ .../Backend/middleware/platformSearchMiddleware.js | 1569 [32m+++++++[m[31m-[m
+ LIBRIS/Backend/models/book.js                      |  476 [32m++[m[31m-[m
+ LIBRIS/Backend/models/user.js                      |  217 [32m+[m[31m-[m
+ LIBRIS/Backend/package-lock.json                   |  256 [32m++[m
+ LIBRIS/Backend/package.json                        |   14 [32m+[m[31m-[m
+ LIBRIS/Backend/routes/authRoutes.js                |   41 [32m+[m[31m-[m
+ LIBRIS/Backend/routes/bookRoutes.js                |   94 [32m+[m[31m-[m
+ LIBRIS/Backend/routes/wishlistRoutes.js            |   62 [32m+[m[31m-[m
+ LIBRIS/Backend/seedBooks.js                        | 1861 [32m++++++++[m[31m--[m
+ LIBRIS/Backend/services/geminiSearchService.js     | 1270 [32m++++++[m[31m-[m
+ LIBRIS/Backend/services/legalBookSourceService.js  | 1015 [32m+++++[m[31m-[m
+ LIBRIS/Backend/services/recommendationService.js   | 3769 [32m+++++++++++++++++++[m[31m-[m
+ LIBRIS/Frontend/index.html                         |   33 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/App.jsx                        |   44 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/api.js                         |   13 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/components/Navbar.jsx          |   18 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/pages/admin-dashboard.jsx      |    4 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/pages/book-details.jsx         |  377 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/pages/book-unavailable.jsx     |  124 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/pages/book.jsx                 |   31 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/pages/history.jsx              |    2 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/pages/home.jsx                 | 1650 [32m++++++++[m[31m-[m
+ LIBRIS/Frontend/src/pages/library-dashboard.jsx    |   14 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/pages/library-details.jsx      |    2 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/pages/login.jsx                |  495 [32m++[m[31m-[m
+ LIBRIS/Frontend/src/pages/profile.jsx              |    2 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/pages/reader.jsx               | 1011 [32m+++++[m[31m-[m
+ LIBRIS/Frontend/src/pages/signup.jsx               |  655 [32m+++[m[31m-[m
+ LIBRIS/Frontend/src/pages/status.jsx               |    2 [32m+[m[31m-[m
+ LIBRIS/Frontend/src/pages/wishlist.jsx             |    2 [32m+[m[31m-[m
+ 44 files changed, 15474 insertions(+), 2407 deletions(-)

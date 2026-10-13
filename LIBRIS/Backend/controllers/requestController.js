@@ -1,6 +1,6 @@
 import User from "../models/user.js"
 import Book from "../models/book.js";
-import Library from "../models/Library.js";
+import Library from "../models/library.js";
 
 // ===============================
 // STUDENT: Request to Borrow Book

@@ -2,7 +2,7 @@ import asyncHandler from 'express-async-handler';
 import bcrypt from 'bcryptjs';
 
 import User from '../models/user.js';
-import Library from '../models/Library.js';
+import Library from '../models/library.js';
 
 
 export const getUsers = async (req, res) => {

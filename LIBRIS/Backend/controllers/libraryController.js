@@ -1,5 +1,5 @@
 import asyncHandler from 'express-async-handler';
-import Library from '../models/Library.js'
+import Library from '../models/library.js'
 import User from '../models/user.js';
 
 

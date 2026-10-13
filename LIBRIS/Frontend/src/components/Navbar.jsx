@@ -33,22 +33,28 @@ function Navbar({ username }) {
             Home
           </Link>
           <Link
-            to="/wishlist"
+            to="/explore"
             className="text-gray-700 hover:text-blue-600 transition duration-300"
           >
-            Wishlist
+            Explore
           </Link>
           <Link
-            to="/books"
+            to="/learning-paths"
             className="text-gray-700 hover:text-blue-600 transition duration-300"
           >
-            Books
+            Learning Paths
           </Link>
           <Link
-            to="/status"
+            to="/my-library"
             className="text-gray-700 hover:text-blue-600 transition duration-300"
           >
-            Status
+            My Library
+          </Link>
+          <Link
+            to="/journey"
+            className="text-gray-700 hover:text-blue-600 transition duration-300"
+          >
+            Journey
           </Link>
         </div>
 

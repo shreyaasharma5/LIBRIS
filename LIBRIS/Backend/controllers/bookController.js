@@ -1,8 +1,16 @@
 import asyncHandler from "express-async-handler";
 import Library from "../models/library.js";
 import Book from "../models/book.js";
+import ReadingProgress from "../models/readingProgress.js";
 import mongoose from "mongoose";
 import User from "../models/user.js";
+
+import {
+  buildUserProfile,
+  diversifyRankedBooks,
+  scoreBookForProfile,
+  getProfileRelevantBooks,
+} from "../services/recommendationService.js";
 
 // ============================================================
 // EXTERNAL BOOK API HELPERS
@@ -382,6 +390,7 @@ const filterBooksWithWorkingCovers =
       Boolean
     );
   };
+
 // ============================================================
 // OPEN LIBRARY SEARCH
 // ============================================================
@@ -445,7 +454,6 @@ const searchOpenLibrary = async (query) => {
   }
 };
 
-
 // ============================================================
 // GOOGLE BOOKS SEARCH
 // ============================================================
@@ -460,8 +468,6 @@ const searchGoogleBooks = async (query) => {
   url.searchParams.set("printType", "books");
   url.searchParams.set("orderBy", "relevance");
 
-  // Use GOOGLE_BOOKS_API_KEY if available.
-  // The API also works without a key when quota is available.
   const apiKey =
     process.env.GOOGLE_BOOKS_API_KEY ||
     process.env.GOOGLE_BOOKS_KEY ||
@@ -527,6 +533,7 @@ const searchGoogleBooks = async (query) => {
     return [];
   }
 };
+
 // ============================================================
 // GET BOOKS BY LIBRARY
 // ============================================================
@@ -1071,7 +1078,6 @@ export const globalSearch =
               return false;
             }
 
-            // Keep all local LIBRIS books.
             if (
               book.source ===
               "local"
@@ -1097,10 +1103,6 @@ export const globalSearch =
       console.log(
         `HOME SEARCH TOTAL: ${results.length}`
       );
-
-      // --------------------------------------------------------
-      // RETURN RESPONSE
-      // --------------------------------------------------------
 
       return res.status(200).json({
         success: true,
@@ -1452,387 +1454,661 @@ export const getBookDiscovery =
   );
 
 // ============================================================
-// MAIN BOOKS FEED
+// INTELLIGENT DISCOVERY FEED
 // ============================================================
 
-export const getBooksFeed =
-  asyncHandler(
-    async (
-      req,
-      res
-    ) => {
-      const user =
-        await User.findById(
-          req.user._id
-        )
-          .populate(
-            "wishlist"
-          )
-          .populate(
-            "currentlyBorrowedBooks.book"
-          )
-          .populate(
-            "previouslyBorrowedBooks.book"
-          );
+export const getBooksFeed = asyncHandler(async (req, res) => {
+  // ----------------------------------------------------------
+  // USER PROFILE
+  // ----------------------------------------------------------
 
-      const allBooksRaw =
-        await Book.find()
-          .populate(
-            "library",
-            "name location"
-          )
-          .sort({
-            createdAt:
-              -1,
-          });
+  const user = await User.findById(req.user._id)
+    .populate("wishlist")
+    .populate("currentlyBorrowedBooks.book")
+    .populate("previouslyBorrowedBooks.book");
 
-      const allBooks =
-        await filterBooksWithWorkingCovers(
-          allBooksRaw
-        );
+  // ----------------------------------------------------------
+  // CATALOG
+  // ----------------------------------------------------------
 
-      const ownedIds =
-        new Set([
-          ...(user?.wishlist ||
-            []).map(
-            (book) =>
-              String(
-                book?._id
-              )
-          ),
+  const allBooksRaw = await Book.find({})
+    .populate("library", "name location")
+    .lean();
 
-          ...(user?.currentlyBorrowedBooks ||
-            []).map(
-            (item) =>
-              String(
-                item?.book?._id
-              )
-          ),
-
-          ...(user?.previouslyBorrowedBooks ||
-            []).map(
-            (item) =>
-              String(
-                item?.book?._id
-              )
-          ),
-        ]);
-
-      const preferredCategories =
-        getBookCategoriesForUser(
-          user || {}
-        );
-
-      const usedIds =
-        new Set();
-
-      // ======================================================
-      // 1. RECOMMENDED FOR YOU
-      // ======================================================
-
-      const recommendedPool =
-        [...allBooks]
-          .filter(
-            (book) =>
-              !ownedIds.has(
-                String(
-                  book._id
-                )
-              )
-          )
-          .sort(
-            (a, b) => {
-              const aCategory =
-                preferredCategories.includes(
-                  a.category
-                )
-                  ? 1
-                  : 0;
-
-              const bCategory =
-                preferredCategories.includes(
-                  b.category
-                )
-                  ? 1
-                  : 0;
-
-              if (
-                bCategory !==
-                aCategory
-              ) {
-                return (
-                  bCategory -
-                  aCategory
-                );
-              }
-
-              return (
-                (b.rating ||
-                  0) -
-                (a.rating ||
-                  0)
-              );
-            }
-          );
-
-      const recommended =
-        takeUniqueBooks(
-          recommendedPool,
-          usedIds,
-          6
-        );
-
-      // ======================================================
-      // 2. TRENDING NOW
-      // ======================================================
-
-      const trendingPool =
-        [...allBooks].sort(
-          (a, b) => {
-            const aBorrows =
-              a.usersHistory
-                ?.length ||
-              0;
-
-            const bBorrows =
-              b.usersHistory
-                ?.length ||
-              0;
-
-            if (
-              bBorrows !==
-              aBorrows
-            ) {
-              return (
-                bBorrows -
-                aBorrows
-              );
-            }
-
-            return (
-              new Date(
-                b.createdAt
-              ) -
-              new Date(
-                a.createdAt
-              )
-            );
-          }
-        );
-
-      const trending =
-        takeUniqueBooks(
-          trendingPool,
-          usedIds,
-          6
-        );
-
-      // ======================================================
-      // 3. BECAUSE YOU LIKED THIS
-      // ======================================================
-
-      let becauseYouLikedPool =
-        [];
-
-      if (
-        preferredCategories.length
-      ) {
-        becauseYouLikedPool =
-          allBooks
-            .filter(
-              (book) =>
-                preferredCategories.includes(
-                  book.category
-                ) &&
-                !ownedIds.has(
-                  String(
-                    book._id
-                  )
-                )
-            )
-            .sort(
-              (a, b) =>
-                (b.rating ||
-                  0) -
-                (a.rating ||
-                  0)
-            );
-      }
-
-      const becauseYouLiked =
-        takeUniqueBooks(
-          becauseYouLikedPool,
-          usedIds,
-          6
-        );
-
-      // ======================================================
-      // 4. MUST READ
-      // ======================================================
-
-      const mustReadPool =
-        allBooks
-          .filter(
-            (book) =>
-              book.isMustRead
-          )
-          .sort(
-            (a, b) =>
-              (b.rating ||
-                0) -
-              (a.rating ||
-                0)
-          );
-
-      const mustRead =
-        takeUniqueBooks(
-          mustReadPool,
-          usedIds,
-          6
-        );
-
-      // ======================================================
-      // 5. FRESH ARRIVALS
-      // ======================================================
-
-      const freshPool =
-        [...allBooks].sort(
-          (a, b) =>
-            new Date(
-              b.createdAt
-            ) -
-            new Date(
-              a.createdAt
-            )
-        );
-
-      const fresh =
-        takeUniqueBooks(
-          freshPool,
-          usedIds,
-          6
-        );
-
-      // ======================================================
-      // 6. HIDDEN GEMS
-      // ======================================================
-
-      const hiddenGemsPool =
-        allBooks
-          .filter(
-            (book) =>
-              !book.isMustRead &&
-              (book.rating ||
-                0) >=
-                4.0 &&
-              (book.usersHistory
-                ?.length ||
-                0) <=
-                2
-          )
-          .sort(
-            (a, b) =>
-              (b.rating ||
-                0) -
-              (a.rating ||
-                0)
-          );
-
-      const hiddenGems =
-        takeUniqueBooks(
-          hiddenGemsPool,
-          usedIds,
-          6
-        );
-
-      // ======================================================
-      // 7. AVAILABLE NOW
-      // ======================================================
-
-      const availablePool =
-        allBooks
-          .filter(
-            (book) =>
-              book.availability ===
-                "available" &&
-              Number(
-                book.quantity
-              ) > 0
-          )
-          .sort(
-            (a, b) =>
-              (b.rating ||
-                0) -
-              (a.rating ||
-                0)
-          );
-
-      const availableNow =
-        takeUniqueBooks(
-          availablePool,
-          usedIds,
-          6
-        );
-
-      // ======================================================
-      // SURPRISE ME
-      // ======================================================
-
-      const surprisePool =
-        allBooks.filter(
-          (book) =>
-            !ownedIds.has(
-              String(
-                book._id
-              )
-            )
-        );
-
-      const surpriseMe =
-        surprisePool.length
-          ? normalizeLocalBook(
-              surprisePool[
-                Math.floor(
-                  Math.random() *
-                    surprisePool.length
-                )
-              ]
-            )
-          : null;
-
-      // ======================================================
-      // RESPONSE
-      // ======================================================
-
-      res.status(200).json({
-        success: true,
-
-        recommended,
-
-        trending,
-
-        becauseYouLiked,
-
-        mustRead,
-
-        fresh,
-
-        hiddenGems,
-
-        availableNow,
-
-        surpriseMe,
-
-        meta: {
-          totalBooks:
-            allBooks.length,
-
-          personalized:
-            preferredCategories.length >
-            0,
-
-          preferredCategories,
-        },
-      });
-    }
+  const allBooks = allBooksRaw.map(
+    normalizeLocalBook
   );
+
+  const availableBooks = allBooks.filter(
+    (book) =>
+      book.availability === "available" &&
+      Number(book.quantity || 0) > 0
+  );
+
+  // ----------------------------------------------------------
+  // ACTUAL READING BEHAVIOR
+  //
+  // This is the important connection.
+  //
+  // ReadingProgress contains:
+  // - books the user has actually opened
+  // - progress
+  // - completion
+  // - time spent
+  // - activity dates
+  // - last read date
+  // - reading status
+  //
+  // This information is now passed into recommendationService.
+  // ----------------------------------------------------------
+
+  let readingProgress = [];
+
+  try {
+    readingProgress =
+      await ReadingProgress.find({
+        user: req.user._id,
+      })
+        .sort({
+          lastReadAt: -1,
+        })
+        .lean();
+
+    console.log(
+      `RECOMMENDATION HISTORY: ${readingProgress.length} reading records`
+    );
+  } catch (error) {
+    console.error(
+      "READING HISTORY LOAD ERROR:",
+      error.message
+    );
+
+    readingProgress = [];
+  }
+
+  // ----------------------------------------------------------
+  // BUILD PERSONALIZED PROFILE
+  //
+  // BEFORE:
+  // buildUserProfile(user)
+  //
+  // NOW:
+  // buildUserProfile(
+  //   user,
+  //   readingProgress,
+  //   allBooks
+  // )
+  //
+  // This lets the recommendation engine learn from actual
+  // reading behavior instead of relying only on wishlist /
+  // borrowed books / onboarding data.
+  // ----------------------------------------------------------
+
+  const profile = buildUserProfile(
+    user || {},
+    readingProgress,
+    allBooks
+  );
+
+  // ----------------------------------------------------------
+  // OWNED / ALREADY INTERACTED BOOKS
+  //
+  // These are excluded from discovery recommendations where
+  // appropriate, while their metadata can still influence the
+  // user's behavioral profile.
+  // ----------------------------------------------------------
+
+  const ownedIds = new Set([
+    ...(user?.wishlist || []).map(
+      (book) =>
+        String(book?._id)
+    ),
+
+    ...(user?.currentlyBorrowedBooks || []).map(
+      (item) =>
+        String(item?.book?._id)
+    ),
+
+    ...(user?.previouslyBorrowedBooks || []).map(
+      (item) =>
+        String(item?.book?._id)
+    ),
+  ]);
+
+  // Also identify books that have been read through the
+  // ReadingProgress system.
+  //
+  // We don't add these to ownedIds because the recommendation
+  // engine still needs their metadata for behavioral learning.
+  const readingHistoryIds = new Set(
+    readingProgress
+      .map((item) => String(item?.bookKey || ""))
+      .filter(Boolean)
+  );
+
+  const discoveryPool =
+    allBooks.filter(
+      (book) =>
+        !ownedIds.has(
+          String(book._id)
+        )
+    );
+
+  const usedIds = new Set();
+
+  // ----------------------------------------------------------
+  // SECTION HELPER
+  // ----------------------------------------------------------
+
+  const takeSection = (
+    pool,
+    options = {}
+  ) => {
+    const {
+      limit = 6,
+      contextBook = null,
+      profileOverride = profile,
+      excludeUsed = true,
+    } = options;
+
+    const excluded =
+      excludeUsed
+        ? usedIds
+        : new Set();
+
+    const result =
+      diversifyRankedBooks(
+        pool,
+        profileOverride,
+        contextBook,
+        limit,
+        excluded
+      );
+
+    result.forEach(
+      (book) =>
+        usedIds.add(
+          String(book._id)
+        )
+    );
+
+    return result.map(
+      normalizeLocalBook
+    );
+  };
+
+  // ==========================================================
+  // 1. FOR YOU
+  //
+  // This is now behavior-aware.
+  //
+  // If the user has actual reading history, recommendations
+  // are based on what they have really been reading.
+  // ==========================================================
+
+  const personalizedPool =
+    profile.hasOnboarding ||
+    profile.hasHistory ||
+    readingProgress.length > 0
+      ? getProfileRelevantBooks(
+          discoveryPool,
+          profile
+        )
+      : discoveryPool;
+
+  const recommended =
+    takeSection(
+      personalizedPool,
+      {
+        limit: 6,
+      }
+    );
+
+  // ==========================================================
+  // 2. TRENDING
+  //
+  // Independent of personal reading history.
+  // ==========================================================
+
+  const trendingPool =
+    [...discoveryPool].sort(
+      (a, b) => {
+        const aHistory =
+          Array.isArray(
+            a.usersHistory
+          )
+            ? a.usersHistory.length
+            : 0;
+
+        const bHistory =
+          Array.isArray(
+            b.usersHistory
+          )
+            ? b.usersHistory.length
+            : 0;
+
+        const aScore =
+          aHistory * 16 +
+          Number(
+            a.rating || 0
+          ) * 8 +
+          Number(
+            a.popularityScore ||
+              0
+          ) +
+          recencyScore(a);
+
+        const bScore =
+          bHistory * 16 +
+          Number(
+            b.rating || 0
+          ) * 8 +
+          Number(
+            b.popularityScore ||
+              0
+          ) +
+          recencyScore(b);
+
+        return (
+          bScore -
+          aScore
+        );
+      }
+    );
+
+  const trending =
+    takeSection(
+      trendingPool,
+      {
+        limit: 6,
+
+        profileOverride: {
+          preferredCategories: [],
+          preferredAuthors: [],
+          preferredThemes: [],
+          preferredTopics: [],
+          preferredSkills: [],
+        },
+      }
+    );
+
+  // ==========================================================
+  // 3. BECAUSE YOU LIKED THIS
+  //
+  // Uses behavioral profile.
+  //
+  // ReadingProgress is now part of profile.hasHistory and
+  // profile behavioral signals.
+  // ==========================================================
+
+  const becausePool =
+    profile.hasHistory ||
+    readingProgress.length > 0
+      ? getProfileRelevantBooks(
+          discoveryPool,
+          profile
+        )
+      : [];
+
+  const becauseYouLiked =
+    profile.hasHistory ||
+    readingProgress.length > 0
+      ? takeSection(
+          becausePool,
+          {
+            limit: 6,
+          }
+        )
+      : [];
+
+  // ==========================================================
+  // 4. POPULAR IN YOUR STRONGEST GENRE
+  // ==========================================================
+
+  const favoriteCategory =
+    profile.preferredCategories?.[0] ||
+    null;
+
+  const popularInGenrePool =
+    favoriteCategory
+      ? discoveryPool
+          .filter(
+            (book) =>
+              String(
+                book.category
+              ).toLowerCase() ===
+              String(
+                favoriteCategory
+              ).toLowerCase()
+          )
+          .sort(
+            (a, b) =>
+              Number(
+                b.rating || 0
+              ) *
+                12 +
+              Number(
+                b.popularityScore ||
+                  0
+              ) -
+              (Number(
+                a.rating || 0
+              ) *
+                12 +
+                Number(
+                  a.popularityScore ||
+                    0
+                ))
+          )
+      : [];
+
+  const popularInGenre =
+    takeSection(
+      popularInGenrePool,
+      {
+        limit: 6,
+
+        profileOverride: {
+          preferredCategories:
+            [
+              favoriteCategory,
+            ].filter(Boolean),
+
+          preferredAuthors: [],
+
+          preferredThemes: [],
+        },
+      }
+    );
+
+  // ==========================================================
+  // 5. MUST READ
+  // ==========================================================
+
+  const mustRead =
+    takeSection(
+      discoveryPool.filter(
+        (book) =>
+          book.isMustRead
+      ),
+      {
+        limit: 6,
+
+        profileOverride: {
+          preferredCategories: [],
+          preferredAuthors: [],
+          preferredThemes: [],
+        },
+      }
+    );
+
+  // ==========================================================
+  // 6. FRESH ARRIVALS
+  // ==========================================================
+
+  const freshPool =
+    [...discoveryPool]
+      .sort(
+        (a, b) =>
+          new Date(
+            b.createdAt || 0
+          ) -
+          new Date(
+            a.createdAt || 0
+          )
+      )
+      .filter(
+        (book) =>
+          Number(
+            book.rating || 0
+          ) >= 4.0
+      );
+
+  const fresh =
+    takeSection(
+      freshPool,
+      {
+        limit: 6,
+
+        profileOverride: {
+          preferredCategories: [],
+          preferredAuthors: [],
+          preferredThemes: [],
+        },
+      }
+    );
+
+  // ==========================================================
+  // 7. HIDDEN GEMS
+  // ==========================================================
+
+  const hiddenGemsPool =
+    discoveryPool
+      .filter(
+        (book) =>
+          !book.isMustRead &&
+          Number(
+            book.rating || 0
+          ) >= 4.1
+      )
+      .sort(
+        (a, b) => {
+          const aHistory =
+            Array.isArray(
+              a.usersHistory
+            )
+              ? a.usersHistory.length
+              : 0;
+
+          const bHistory =
+            Array.isArray(
+              b.usersHistory
+            )
+              ? b.usersHistory.length
+              : 0;
+
+          const aGem =
+            Number(
+              a.rating || 0
+            ) *
+              18 -
+            aHistory * 4 +
+            20;
+
+          const bGem =
+            Number(
+              b.rating || 0
+            ) *
+              18 -
+            bHistory * 4 +
+            20;
+
+          return (
+            bGem -
+            aGem
+          );
+        }
+      );
+
+  const hiddenGems =
+    takeSection(
+      hiddenGemsPool,
+      {
+        limit: 6,
+
+        profileOverride: {
+          preferredCategories: [],
+          preferredAuthors: [],
+          preferredThemes: [],
+        },
+      }
+    );
+
+  // ==========================================================
+  // 8. AVAILABLE NOW
+  // ==========================================================
+
+  const availableNow =
+    takeSection(
+      availableBooks.filter(
+        (book) =>
+          !ownedIds.has(
+            String(book._id)
+          )
+      ),
+      {
+        limit: 6,
+        profileOverride:
+          profile,
+      }
+    );
+
+  // ==========================================================
+  // SURPRISE ME
+  // ==========================================================
+
+  const surprisePool =
+    discoveryPool.filter(
+      (book) =>
+        !usedIds.has(
+          String(book._id)
+        )
+    );
+
+  const surpriseMe =
+    surprisePool.length
+      ? normalizeLocalBook(
+          surprisePool[
+            Math.floor(
+              Math.random() *
+                surprisePool.length
+            )
+          ]
+        )
+      : null;
+
+  // ==========================================================
+  // RESPONSE
+  // ==========================================================
+
+  res.status(200).json({
+    success: true,
+
+    recommended,
+
+    trending,
+
+    becauseYouLiked,
+
+    popularInGenre,
+
+    mustRead,
+
+    fresh,
+
+    hiddenGems,
+
+    availableNow,
+
+    surpriseMe,
+
+    meta: {
+      totalBooks:
+        allBooks.length,
+
+      availableBooks:
+        availableBooks.length,
+
+      personalized:
+        Boolean(
+          profile.hasHistory ||
+          readingProgress.length > 0
+        ),
+
+      readingHistoryCount:
+        readingProgress.length,
+
+      readingHistoryBooks:
+        readingHistoryIds.size,
+
+      preferredCategories:
+        profile.preferredCategories,
+
+      preferredAuthors:
+        profile.preferredAuthors,
+
+      preferredThemes:
+        profile.preferredThemes,
+
+      preferredTopics:
+        profile.preferredTopics,
+
+      preferredSkills:
+        profile.preferredSkills,
+
+      catalogHealth: {
+        categories:
+          new Set(
+            allBooks
+              .map(
+                (book) =>
+                  book.category
+              )
+              .filter(Boolean)
+          ).size,
+
+        authors:
+          new Set(
+            allBooks
+              .map(
+                (book) =>
+                  book.author
+              )
+              .filter(Boolean)
+          ).size,
+
+        languages:
+          new Set(
+            allBooks
+              .map(
+                (book) =>
+                  book.language
+              )
+              .filter(Boolean)
+          ).size,
+      },
+    },
+  });
+});
+
+// ============================================================
+// RECENCY SCORE
+// ============================================================
+
+const recencyScore = (
+  book
+) => {
+  const created =
+    new Date(
+      book?.createdAt || 0
+    ).getTime();
+
+  if (!created) {
+    return 0;
+  }
+
+  const ageDays =
+    Math.max(
+      0,
+      (Date.now() -
+        created) /
+        86400000
+    );
+
+  return Math.max(
+    0,
+    25 -
+      ageDays /
+        12
+  );
+};

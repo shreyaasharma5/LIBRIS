@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 
-const API = "http://localhost:5000";
+const API = "http://localhost:5001";
 
 const Status = () => {
   const [requests, setRequests] = useState([]);

@@ -15,7 +15,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 
-const API = "http://localhost:5000";
+const API = "http://localhost:5001";
 const fallbackCover = "https://placehold.co/400x600/e9e7ff/4c1d95?text=No+Cover";
 
 const uniqueBooks = (books = [], usedIds = new Set()) => {
@@ -238,6 +238,7 @@ export default function Books() {
   const fresh = uniqueBooks(feed.fresh);
   const hiddenGems = uniqueBooks(feed.hiddenGems);
   const availableNow = uniqueBooks(feed.availableNow);
+  const popularInGenre = uniqueBooks(feed.popularInGenre);
 
   
 
@@ -256,9 +257,15 @@ export default function Books() {
       },
       {
         title: "Because You Liked This",
-        subtitle: "More books from the genres you've interacted with",
+        subtitle: "Books matched to your reading history, themes and favorite authors",
         icon: <Heart className="h-5 w-5 text-purple-600" />,
         books: becauseYouLiked,
+      },
+      {
+        title: "Popular in Your Genre",
+        subtitle: "Highly rated discoveries from the category LIBRIS thinks you'll enjoy",
+        icon: <TrendingUp className="h-5 w-5 text-purple-600" />,
+        books: popularInGenre,
       },
       {
         title: "Must Read",
@@ -308,9 +315,25 @@ export default function Books() {
             </h1>
 
             <p className="mt-5 max-w-2xl text-lg leading-relaxed text-gray-500">
-              Curated collections built from your interests, reader activity,
-              library availability, and books worth discovering.
+              A living discovery shelf built from your interests, reading
+              behavior, popularity, themes, quality and what is actually available.
             </p>
+            {feed?.meta && (
+              <div className="mt-7 flex flex-wrap gap-2 text-xs font-bold text-gray-500">
+                <span className="rounded-full bg-gray-100 px-3 py-1.5">
+                  {feed.meta.totalBooks || 0} books
+                </span>
+                <span className="rounded-full bg-gray-100 px-3 py-1.5">
+                  {feed.meta.catalogHealth?.categories || 0} categories
+                </span>
+                <span className="rounded-full bg-gray-100 px-3 py-1.5">
+                  {feed.meta.catalogHealth?.authors || 0} authors
+                </span>
+                <span className="rounded-full bg-purple-50 px-3 py-1.5 text-purple-700">
+                  {feed.meta.availableBooks || 0} available now
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </section>

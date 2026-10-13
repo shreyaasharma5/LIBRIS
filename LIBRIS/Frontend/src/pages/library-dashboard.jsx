@@ -61,7 +61,7 @@ const LibraryDashboard = () => {
     const token = localStorage.getItem("token")
     const id = localStorage.getItem("assignedLibrary")
     try {
-      const response = await axios.get(`http://localhost:5000/api/books/library/${id}/books`, {
+      const response = await axios.get(`http://localhost:5001/api/books/library/${id}/books`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -85,7 +85,7 @@ const LibraryDashboard = () => {
     const token = localStorage.getItem("token")
 
     try {
-      const response = await axios.get("http://localhost:5000/api/request/getborrow", {
+      const response = await axios.get("http://localhost:5001/api/request/getborrow", {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -106,7 +106,7 @@ const LibraryDashboard = () => {
       console.log("Token:", token);
   
       const res = await axios.post(
-        "http://localhost:5000/api/request/approve-borrow",
+        "http://localhost:5001/api/request/approve-borrow",
         { studentId, bookId },
         {
           headers: {
@@ -142,7 +142,7 @@ const LibraryDashboard = () => {
     setIsLoading(true)
     const token = localStorage.getItem("token")
     try {
-      const response = await axios.get("http://localhost:5000/api/request/getreturn", {
+      const response = await axios.get("http://localhost:5001/api/request/getreturn", {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -182,8 +182,8 @@ const LibraryDashboard = () => {
       }
 
       const url = editingBookId
-        ? `http://localhost:5000/api/books/update/${editingBookId}`
-        : `http://localhost:5000/api/books/add-book/${libraryId}`
+        ? `http://localhost:5001/api/books/update/${editingBookId}`
+        : `http://localhost:5001/api/books/add-book/${libraryId}`
 
       const method = editingBookId ? "put" : "post"
 
@@ -230,7 +230,7 @@ const LibraryDashboard = () => {
     if (!window.confirm("Are you sure you want to delete this book?")) return
     try {
       const token = localStorage.getItem("token")
-      await axios.delete(`http://localhost:5000/api/books/delete/${bookId}`, {
+      await axios.delete(`http://localhost:5001/api/books/delete/${bookId}`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },

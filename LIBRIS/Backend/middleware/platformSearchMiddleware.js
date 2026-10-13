@@ -1,20 +1,15 @@
 import Book from "../models/book.js";
-import { rankAvailableRecommendations } from "../services/recommendationService.js";
-import {
-  searchGutenberg,
-  verifyGutenbergReadable,
-} from "../services/legalBookSourceService.js";
+import { searchGutenberg } from "../services/legalBookSourceService.js";
+import { verifyBookAccess } from "../services/accessVerificationService.js";
+import { understandLibrarySearch } from "../services/geminiSearchService.js";
 
-const AVAILABILITY_CACHE_TTL = 30 * 60 * 1000;
-const availabilityCache = new Map();
+const VERIFY_LIMIT = 20;
+const LOCAL_CANDIDATE_LIMIT = 60;
+const GUTENBERG_LIMIT = 20;
 
-const stopWords = new Set([
-  "a", "an", "the", "book", "books", "find", "me", "i", "want", "need",
-  "recommend", "recommendations", "suggest", "something", "similar", "like",
-  "for", "about", "with", "and", "or", "to", "of", "in", "on", "from",
-  "beginner", "beginners", "level", "please", "is", "available", "available?",
-  "can", "you", "give", "show", "looking", "read", "reading", "online",
-]);
+/* -------------------------------------------------------------------------- */
+/* TEXT NORMALIZATION                                                         */
+/* -------------------------------------------------------------------------- */
 
 const normalize = (value) =>
   String(value || "")
@@ -25,244 +20,1430 @@ const normalize = (value) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const tokens = (value) =>
+const tokenize = (value) =>
   normalize(value)
     .split(" ")
-    .filter((token) => token.length > 1 && !stopWords.has(token));
+    .filter((word) => word.length > 1);
 
-const getGutenbergId = (readUrl) => {
-  const value = String(readUrl || "").trim();
-  const match = value.match(/gutenberg\.org\/(?:ebooks|etext)\/(\d+)/i);
-  return match?.[1] || null;
+const unique = (values) =>
+  [...new Set(values.filter(Boolean))];
+
+/* -------------------------------------------------------------------------- */
+/* SEARCH STOP WORDS                                                          */
+/* -------------------------------------------------------------------------- */
+
+const SEARCH_STOP_WORDS = new Set([
+  "a",
+  "an",
+  "the",
+  "and",
+  "or",
+  "of",
+  "to",
+  "in",
+  "on",
+  "for",
+  "with",
+  "from",
+  "about",
+  "book",
+  "books",
+  "resource",
+  "resources",
+  "find",
+  "me",
+  "show",
+  "give",
+  "want",
+  "would",
+  "like",
+  "looking",
+  "please",
+  "something",
+  "read",
+  "reading",
+  "learn",
+  "learning",
+  "get",
+  "some",
+]);
+
+const meaningfulTokens = (value) =>
+  tokenize(value).filter(
+    (token) =>
+      !SEARCH_STOP_WORDS.has(token)
+  );
+
+/* -------------------------------------------------------------------------- */
+/* QUERY INTENT SIGNALS                                                        */
+/* -------------------------------------------------------------------------- */
+
+const QUERY_ALIASES = {
+  "science fiction": [
+    "science fiction",
+    "sci fi",
+    "scifi",
+    "speculative fiction",
+  ],
+
+  psychology: [
+    "psychology",
+    "psychological",
+    "human behavior",
+    "human mind",
+    "cognitive",
+  ],
+
+  philosophy: [
+    "philosophy",
+    "philosophical",
+    "ethics",
+    "existential",
+    "existentialism",
+  ],
+
+  history: [
+    "history",
+    "historical",
+    "world history",
+    "ancient history",
+    "modern history",
+  ],
+
+  horror: [
+    "horror",
+    "scary",
+    "frightening",
+    "terror",
+  ],
+
+  gothic: [
+    "gothic",
+    "dark atmosphere",
+    "dark fiction",
+  ],
+
+  romance: [
+    "romance",
+    "romantic",
+    "love story",
+  ],
+
+  mystery: [
+    "mystery",
+    "detective",
+    "crime",
+    "investigation",
+  ],
+
+  fantasy: [
+    "fantasy",
+    "magical",
+    "magic",
+  ],
+
+  adventure: [
+    "adventure",
+    "adventurous",
+  ],
+
+  artificialIntelligence: [
+    "artificial intelligence",
+    "ai",
+  ],
+
+  machineLearning: [
+    "machine learning",
+    "ml",
+  ],
+
+  dataScience: [
+    "data science",
+    "data analysis",
+    "data analytics",
+  ],
+
+  programming: [
+    "programming",
+    "coding",
+    "software development",
+    "computer programming",
+  ],
+
+  python: [
+    "python",
+    "python programming",
+  ],
+
+  statistics: [
+    "statistics",
+    "statistical",
+    "probability",
+  ],
+
+  mathematics: [
+    "mathematics",
+    "math",
+    "algebra",
+    "calculus",
+    "geometry",
+  ],
 };
 
-const verifyLocalReadable = async (book) => {
-  const id = getGutenbergId(book?.readUrl);
-  if (!id) return false;
+const DIFFICULTY_SIGNALS = {
+  beginner: [
+    "beginner",
+    "beginners",
+    "beginner friendly",
+    "easy",
+    "easy to understand",
+    "from scratch",
+    "introductory",
+    "introduction",
+    "basics",
+  ],
 
-  const cacheKey = `local:${book._id}:${id}`;
-  const cached = availabilityCache.get(cacheKey);
-  if (cached && Date.now() - cached.checkedAt < AVAILABILITY_CACHE_TTL) {
-    return cached.available;
+  intermediate: [
+    "intermediate",
+    "moderate",
+  ],
+
+  advanced: [
+    "advanced",
+    "expert",
+    "deep dive",
+    "in depth",
+  ],
+};
+
+const MOOD_SIGNALS = {
+  dark: [
+    "dark",
+    "darker",
+    "dark atmosphere",
+    "gothic",
+    "grim",
+  ],
+
+  philosophical: [
+    "philosophical",
+    "thought provoking",
+    "deep thinking",
+    "existential",
+  ],
+
+  romantic: [
+    "romantic",
+    "romance",
+    "love story",
+  ],
+
+  mystery: [
+    "mystery",
+    "mysterious",
+    "detective",
+  ],
+
+  adventure: [
+    "adventure",
+    "adventurous",
+  ],
+
+  funny: [
+    "funny",
+    "humorous",
+    "comedy",
+  ],
+};
+
+/* -------------------------------------------------------------------------- */
+/* SIGNAL EXTRACTION                                                          */
+/* -------------------------------------------------------------------------- */
+
+const containsPhrase = (
+  normalizedText,
+  phrase
+) =>
+  normalizedText.includes(
+    normalize(phrase)
+  );
+
+const detectSignals = (query) => {
+  const normalized = normalize(query);
+
+  const domains = [];
+
+  for (const [domain, aliases] of Object.entries(
+    QUERY_ALIASES
+  )) {
+    if (
+      aliases.some((alias) =>
+        containsPhrase(
+          normalized,
+          alias
+        )
+      )
+    ) {
+      domains.push(domain);
+    }
   }
 
-  const available = await verifyGutenbergReadable(id);
-  availabilityCache.set(cacheKey, { available, checkedAt: Date.now() });
-  return available;
-};
+  const difficulties = [];
 
-const buildSearchText = (book) =>
-  [book.title, book.author, book.category, book.description, book.summary]
-    .map(normalize)
-    .filter(Boolean)
-    .join(" ");
-
-const scoreBook = (book, queryTokens) => {
-  if (!queryTokens.length) return 0;
-
-  const titleTokens = new Set(tokens(book.title));
-  const authorTokens = new Set(tokens(book.author));
-  const textTokens = new Set(tokens(buildSearchText(book)));
-  let score = 0;
-
-  for (const token of queryTokens) {
-    if (titleTokens.has(token)) score += 12;
-    else if (authorTokens.has(token)) score += 8;
-    else if (textTokens.has(token)) score += 3;
+  for (const [level, aliases] of Object.entries(
+    DIFFICULTY_SIGNALS
+  )) {
+    if (
+      aliases.some((alias) =>
+        containsPhrase(
+          normalized,
+          alias
+        )
+      )
+    ) {
+      difficulties.push(level);
+    }
   }
 
-  const normalizedQuery = queryTokens.join(" ");
-  const normalizedTitle = normalize(book.title);
-  if (normalizedTitle === normalizedQuery) score += 100;
-  if (normalizedTitle.includes(normalizedQuery)) score += 40;
+  const moods = [];
 
-  return score + Number(book.rating || 0);
-};
-
-const isNaturalLanguageRequest = (query) => {
-  const clean = normalize(query);
-  return /^(i want|i need|find me|recommend|suggest|give me|show me|looking for|books? (?:about|like|similar)|something (?:like|about)|can you)/i.test(clean);
-};
-
-const extractRequestedTitle = (query) => {
-  const clean = String(query || "").trim();
-  if (!clean) return "";
-
-  const patterns = [
-    /(?:similar to|similar books? (?:to|like)|books like)\s+["“]?(.+?)["”]?$/i,
-    /(?:is|for)\s+["“]?(.+?)["”]?\s+(?:available|available\?)/i,
-  ];
-
-  for (const pattern of patterns) {
-    const match = clean.match(pattern);
-    if (match?.[1]) return match[1].trim();
+  for (const [mood, aliases] of Object.entries(
+    MOOD_SIGNALS
+  )) {
+    if (
+      aliases.some((alias) =>
+        containsPhrase(
+          normalized,
+          alias
+        )
+      )
+    ) {
+      moods.push(mood);
+    }
   }
 
-  if (isNaturalLanguageRequest(clean)) return "";
-
-  if (clean.split(/\s+/).length <= 5 && !/[?!.]$/.test(clean)) {
-    return clean;
-  }
-
-  return "";
+  return {
+    normalized,
+    domains,
+    difficulties,
+    moods,
+    tokens: meaningfulTokens(query),
+  };
 };
 
-const cleanResponseBook = (book) => ({
-  ...book,
-  _id: String(book._id),
-  platformReadable: true,
-  availability: "online",
-  onlineAvailable: true,
-  readUrl: book.source === "gutenberg"
-    ? `/reader/gutenberg:${book.sourceId}`
-    : `/reader/${String(book._id)}`,
+/* -------------------------------------------------------------------------- */
+/* RESOURCE TEXT                                                              */
+/* -------------------------------------------------------------------------- */
+
+const getBookFields = (book) => ({
+  title: normalize(book?.title),
+  author: normalize(book?.author),
+  category: normalize(book?.category),
+
+  description: normalize(
+    book?.description
+  ),
+
+  summary: normalize(
+    book?.summary
+  ),
+
+  topics: normalize(
+    Array.isArray(book?.topics)
+      ? book.topics.join(" ")
+      : ""
+  ),
+
+  subjects: normalize(
+    Array.isArray(book?.subjects)
+      ? book.subjects.join(" ")
+      : ""
+  ),
+
+  themes: normalize(
+    Array.isArray(book?.themes)
+      ? book.themes.join(" ")
+      : ""
+  ),
+
+  skills: normalize(
+    Array.isArray(book?.skills)
+      ? book.skills.join(" ")
+      : ""
+  ),
+
+  targetAudience: normalize(
+    Array.isArray(
+      book?.targetAudience
+    )
+      ? book.targetAudience.join(" ")
+      : ""
+  ),
+
+  prerequisites: normalize(
+    Array.isArray(
+      book?.prerequisites
+    )
+      ? book.prerequisites.join(" ")
+      : ""
+  ),
 });
 
-const mergeUniqueBooks = (books) => {
+/* -------------------------------------------------------------------------- */
+/* HARD QUERY PHRASE MATCHING                                                 */
+/* -------------------------------------------------------------------------- */
+
+const hasExactPhrase = (
+  bookText,
+  phrase
+) =>
+  Boolean(
+    phrase &&
+      bookText.includes(
+        normalize(phrase)
+      )
+  );
+
+/* -------------------------------------------------------------------------- */
+/* SEARCH RELEVANCE SCORE                                                     */
+/* -------------------------------------------------------------------------- */
+
+const scoreBook = (
+  book,
+  originalQuery,
+  interpretedQuery = "",
+  signals = {}
+) => {
+  const fields = getBookFields(book);
+
+  const title = fields.title;
+  const author = fields.author;
+  const category = fields.category;
+  const description = fields.description;
+  const summary = fields.summary;
+  const topics = fields.topics;
+  const subjects = fields.subjects;
+  const themes = fields.themes;
+  const skills = fields.skills;
+  const audience = fields.targetAudience;
+
+  const queryNormalized =
+    normalize(originalQuery);
+
+  const originalTokens =
+    meaningfulTokens(
+      originalQuery
+    );
+
+  const interpretedTokens =
+    meaningfulTokens(
+      interpretedQuery
+    );
+
+  const allQueryTokens = unique([
+    ...originalTokens,
+    ...interpretedTokens,
+  ]);
+
+  if (!allQueryTokens.length) {
+    return 0;
+  }
+
+  let score = 0;
+
+  /* ---------------------------------------------------------------------- */
+  /* EXACT QUERY                                                             */
+  /* ---------------------------------------------------------------------- */
+
+  if (
+    title === queryNormalized
+  ) {
+    score += 300;
+  }
+
+  if (
+    hasExactPhrase(
+      title,
+      queryNormalized
+    )
+  ) {
+    score += 160;
+  }
+
+  if (
+    hasExactPhrase(
+      category,
+      queryNormalized
+    )
+  ) {
+    score += 100;
+  }
+
+  if (
+    hasExactPhrase(
+      topics,
+      queryNormalized
+    )
+  ) {
+    score += 100;
+  }
+
+  if (
+    hasExactPhrase(
+      subjects,
+      queryNormalized
+    )
+  ) {
+    score += 90;
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* ORIGINAL QUERY TOKENS                                                   */
+  /* ---------------------------------------------------------------------- */
+
+  let matchedOriginalTokens = 0;
+
+  for (const token of originalTokens) {
+    let matched = false;
+
+    if (title.includes(token)) {
+      score += 45;
+      matched = true;
+    }
+
+    if (author.includes(token)) {
+      score += 20;
+      matched = true;
+    }
+
+    if (category.includes(token)) {
+      score += 32;
+      matched = true;
+    }
+
+    if (topics.includes(token)) {
+      score += 35;
+      matched = true;
+    }
+
+    if (subjects.includes(token)) {
+      score += 32;
+      matched = true;
+    }
+
+    if (themes.includes(token)) {
+      score += 28;
+      matched = true;
+    }
+
+    if (skills.includes(token)) {
+      score += 18;
+      matched = true;
+    }
+
+    if (description.includes(token)) {
+      score += 8;
+      matched = true;
+    }
+
+    if (summary.includes(token)) {
+      score += 8;
+      matched = true;
+    }
+
+    if (matched) {
+      matchedOriginalTokens += 1;
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* INTERPRETED QUERY TOKENS                                                */
+  /* ---------------------------------------------------------------------- */
+
+  for (const token of interpretedTokens) {
+    if (title.includes(token)) {
+      score += 20;
+    }
+
+    if (category.includes(token)) {
+      score += 18;
+    }
+
+    if (topics.includes(token)) {
+      score += 20;
+    }
+
+    if (subjects.includes(token)) {
+      score += 18;
+    }
+
+    if (themes.includes(token)) {
+      score += 15;
+    }
+
+    if (skills.includes(token)) {
+      score += 10;
+    }
+
+    if (description.includes(token)) {
+      score += 4;
+    }
+
+    if (summary.includes(token)) {
+      score += 4;
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* ORIGINAL QUERY COVERAGE                                                 */
+  /* ---------------------------------------------------------------------- */
+
+  if (originalTokens.length) {
+    const coverage =
+      matchedOriginalTokens /
+      originalTokens.length;
+
+    /*
+     * A book that matches only one weak
+     * word from a multi-word query should
+     * not outrank a book matching the
+     * complete intent.
+     */
+    if (coverage >= 0.75) {
+      score += 80;
+    } else if (coverage >= 0.5) {
+      score += 35;
+    } else if (coverage < 0.25) {
+      score -= 80;
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* DOMAIN MATCHING                                                         */
+  /* ---------------------------------------------------------------------- */
+
+  const domainText = normalize(
+    [
+      category,
+      topics,
+      subjects,
+      themes,
+      skills,
+      description,
+      summary,
+    ].join(" ")
+  );
+
+  for (const domain of signals.domains || []) {
+    const aliases =
+      QUERY_ALIASES[domain] || [];
+
+    const domainMatched =
+      aliases.some((alias) =>
+        domainText.includes(
+          normalize(alias)
+        )
+      );
+
+    if (domainMatched) {
+      score += 90;
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* SCIENCE FICTION MUST BE DISTINCT FROM SCIENCE                           */
+  /* ---------------------------------------------------------------------- */
+
+  const isScienceFictionQuery =
+    normalize(
+      originalQuery
+    ).includes(
+      "science fiction"
+    ) ||
+    normalize(
+      originalQuery
+    ).includes(
+      "sci fi"
+    );
+
+  if (isScienceFictionQuery) {
+    const isScienceFictionBook =
+      [
+        category,
+        topics,
+        subjects,
+        themes,
+        description,
+        summary,
+      ].some((field) =>
+        [
+          "science fiction",
+          "sci fi",
+          "speculative fiction",
+        ].some((phrase) =>
+          field.includes(
+            normalize(phrase)
+          )
+        )
+      );
+
+    if (isScienceFictionBook) {
+      score += 180;
+    } else {
+      /*
+       * "Science" by itself is NOT enough
+       * to satisfy "science fiction".
+       */
+      score -= 120;
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* DIFFICULTY                                                              */
+  /* ---------------------------------------------------------------------- */
+
+  const difficulty =
+    normalize(
+      book?.difficulty ||
+        book?.intelligence?.difficulty ||
+        ""
+    );
+
+  for (const requestedLevel of
+    signals.difficulties || []) {
+    if (
+      difficulty.includes(
+        requestedLevel
+      )
+    ) {
+      score += 55;
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* MOOD / STYLE                                                            */
+  /* ---------------------------------------------------------------------- */
+
+  const literaryText = normalize(
+    [
+      category,
+      topics,
+      subjects,
+      themes,
+      description,
+      summary,
+    ].join(" ")
+  );
+
+  for (const mood of
+    signals.moods || []) {
+    const aliases =
+      MOOD_SIGNALS[mood] || [];
+
+    if (
+      aliases.some((alias) =>
+        literaryText.includes(
+          normalize(alias)
+        )
+      )
+    ) {
+      score += 45;
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* QUALITY IS SECONDARY                                                    */
+  /* ---------------------------------------------------------------------- */
+
+  /*
+   * Rating is intentionally tiny compared
+   * with relevance.
+   */
+  score += Math.min(
+    Number(book?.rating || 0) * 2,
+    10
+  );
+
+  return score;
+};
+
+/* -------------------------------------------------------------------------- */
+/* MINIMUM RELEVANCE THRESHOLD                                                */
+/* -------------------------------------------------------------------------- */
+
+const isRelevantEnough = (
+  book,
+  score,
+  originalQuery,
+  signals
+) => {
+  if (score <= 0) {
+    return false;
+  }
+
+  const queryTokens =
+    meaningfulTokens(
+      originalQuery
+    );
+
+  const fields = getBookFields(book);
+
+  const combined = [
+    fields.title,
+    fields.category,
+    fields.topics,
+    fields.subjects,
+    fields.themes,
+    fields.skills,
+    fields.description,
+    fields.summary,
+  ].join(" ");
+
+  const matchedTokens =
+    queryTokens.filter((token) =>
+      combined.includes(token)
+    );
+
+  const coverage =
+    queryTokens.length
+      ? matchedTokens.length /
+        queryTokens.length
+      : 0;
+
+  /*
+   * For a multi-word query we require
+   * meaningful coverage.
+   */
+  if (
+    queryTokens.length >= 2 &&
+    coverage < 0.5
+  ) {
+    return false;
+  }
+
+  /*
+   * Explicit domain queries need a domain
+   * match, not just a generic word match.
+   */
+  if (
+    signals.domains?.length
+  ) {
+    const domainMatched =
+      signals.domains.some(
+        (domain) => {
+          const aliases =
+            QUERY_ALIASES[
+              domain
+            ] || [];
+
+          return aliases.some(
+            (alias) =>
+              combined.includes(
+                normalize(alias)
+              )
+          );
+        }
+      );
+
+    if (!domainMatched) {
+      return false;
+    }
+  }
+
+  /*
+   * Science fiction is a special
+   * high-precision query.
+   */
+  if (
+    normalize(originalQuery).includes(
+      "science fiction"
+    )
+  ) {
+    const sfMatched = [
+      fields.category,
+      fields.topics,
+      fields.subjects,
+      fields.themes,
+      fields.description,
+      fields.summary,
+    ].some((field) =>
+      [
+        "science fiction",
+        "sci fi",
+        "speculative fiction",
+      ].some((phrase) =>
+        field.includes(
+          normalize(phrase)
+        )
+      )
+    );
+
+    if (!sfMatched) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+/* -------------------------------------------------------------------------- */
+/* CLEAN BOOK                                                                 */
+/* -------------------------------------------------------------------------- */
+
+const cleanBook = (book) => ({
+  ...book,
+
+  _id: String(book._id),
+
+  platformReadable: true,
+  onlineAvailable: true,
+
+  availability:
+    book.accessStatus ||
+    book.availability ||
+    "online",
+
+  readUrl:
+    book.source === "gutenberg"
+      ? `/reader/gutenberg:${book.sourceId}`
+      : `/reader/${String(
+          book._id
+        )}`,
+});
+
+/* -------------------------------------------------------------------------- */
+/* UNIQUE BOOKS                                                               */
+/* -------------------------------------------------------------------------- */
+
+const uniqueBooks = (books) => {
   const seen = new Set();
+
   return books.filter((book) => {
-    const key = `${book.source || "local"}:${book.sourceId || book._id}`;
-    if (seen.has(key)) return false;
+    const key = `${book.source || "local"}:${
+      book.sourceId ||
+      book._id
+    }`;
+
+    if (seen.has(key)) {
+      return false;
+    }
+
     seen.add(key);
+
     return true;
   });
 };
 
-const findExactBook = (books, requestedTitle) => {
-  const target = normalize(requestedTitle);
-  if (!target) return null;
+/* -------------------------------------------------------------------------- */
+/* ACCESS VERIFICATION                                                        */
+/* -------------------------------------------------------------------------- */
 
-  return books.find((book) => {
-    const title = normalize(book.title);
-    return title === target || title.includes(target) || target.includes(title);
-  }) || null;
-};
-
-export const platformSearchMiddleware = async (req, res, next) => {
-  const originalQuery = String(req.query?.query || "").trim();
-  if (!originalQuery) return next();
-
+const verifyOneBook = async (
+  book
+) => {
   try {
-    const rawBooks = await Book.find({})
-      .populate("library", "name location")
-      .select(
-        "title author isbn category description summary yearOfPublication coverImageUrl rating quantity availability library readUrl infoUrl"
+    const result =
+      await verifyBookAccess(book);
+
+    if (!result?.readable) {
+      return null;
+    }
+
+    if (
+      ![
+        "full-read",
+        "external-read",
+        "library-available",
+      ].includes(
+        result.accessStatus
       )
-      .lean();
-
-    const localVerified = [];
-    for (const book of rawBooks) {
-      if (await verifyLocalReadable(book)) {
-        localVerified.push({
-          ...book,
-          _id: String(book._id),
-          source: "local",
-          sourceId: String(book._id),
-          provider: "LIBRIS Collection",
-        });
-      }
+    ) {
+      return null;
     }
 
-    const remoteVerified = await searchGutenberg(originalQuery, { limit: 12 });
-    let verified = mergeUniqueBooks([...localVerified, ...remoteVerified]);
+    return {
+      ...book,
 
-    const requestedTitle = extractRequestedTitle(originalQuery);
-    const exact = findExactBook(verified, requestedTitle || originalQuery);
+      accessStatus:
+        result.accessStatus,
 
-    if (exact && (!isNaturalLanguageRequest(originalQuery) || requestedTitle)) {
-      return res.status(200).json({
-        success: true,
-        query: originalQuery,
-        availabilityStatus: "available",
-        searchedTitle: exact.title,
-        count: 1,
-        books: [cleanResponseBook(exact)],
-        recommendations: [],
-        providers: {
-          local: exact.source === "local",
-          gutenberg: exact.source === "gutenberg",
-        },
-      });
-    }
-
-    const queryTokens = tokens(originalQuery);
-    const ranked = [...verified]
-      .map((book) => ({ book, score: scoreBook(book, queryTokens) }))
-      .sort((a, b) => b.score - a.score)
-      .filter((item) => item.score > 0)
-      .map((item) => item.book);
-
-    if (ranked.length && !requestedTitle) {
-      return res.status(200).json({
-        success: true,
-        query: originalQuery,
-        availabilityStatus: "available",
-        searchedTitle: "",
-        count: Math.min(ranked.length, 20),
-        books: ranked.slice(0, 20).map(cleanResponseBook),
-        recommendations: [],
-        providers: {
-          local: localVerified.length > 0,
-          gutenberg: remoteVerified.length > 0,
-        },
-      });
-    }
-
-    let recommendationCandidates = verified;
-    if (requestedTitle && recommendationCandidates.length < 12) {
-      const popularVerified = await searchGutenberg("", { limit: 24, popular: true });
-      recommendationCandidates = mergeUniqueBooks([
-        ...recommendationCandidates,
-        ...popularVerified,
-      ]);
-    }
-
-    let recommendations = [];
-    if (requestedTitle && recommendationCandidates.length) {
-      const recommendedIds = await rankAvailableRecommendations(
-        requestedTitle,
-        recommendationCandidates
-      );
-
-      if (recommendedIds.length) {
-        const order = new Map(
-          recommendedIds.map((id, index) => [String(id), index])
-        );
-        recommendations = recommendationCandidates
-          .filter((book) => order.has(String(book._id)))
-          .sort(
-            (a, b) =>
-              order.get(String(a._id)) - order.get(String(b._id))
-          )
-          .slice(0, 6);
-      }
-    }
-
-    return res.status(200).json({
-      success: true,
-      query: originalQuery,
-      availabilityStatus: "unavailable",
-      searchedTitle: requestedTitle || originalQuery,
-      count: 0,
-      books: [],
-      recommendations: recommendations.map(cleanResponseBook),
-      providers: {
-        local: localVerified.length > 0,
-        gutenberg: remoteVerified.length > 0,
-      },
-    });
+      accessSources:
+        result.sources || [],
+    };
   } catch (error) {
-    console.error("PLATFORM SEARCH ERROR:", error);
+    console.warn(
+      `ACCESS VERIFICATION SKIPPED [${book.title}]:`,
+      error.message
+    );
 
-    // Never fall through to the legacy metadata-only Open Library/Google
-    // Books search. A source failure must not turn metadata into a fake
-    // "Read" result. Return a safe, explicit availability failure instead.
-    return res.status(503).json({
-      success: false,
-      availabilityStatus: "unknown",
-      message: "Trusted full-text sources are temporarily unavailable. Please try again.",
-      books: [],
-      recommendations: [],
-    });
+    return null;
   }
 };
+
+const verifyCandidates = async (
+  books
+) => {
+  const verified = [];
+
+  /*
+   * Verify more candidates than the old
+   * top-8 approach so a weak candidate
+   * cannot hide a genuinely relevant one.
+   */
+  for (
+    let index = 0;
+    index < books.length;
+    index += 5
+  ) {
+    const batch =
+      books.slice(
+        index,
+        index + 5
+      );
+
+    const results =
+      await Promise.all(
+        batch.map(
+          verifyOneBook
+        )
+      );
+
+    verified.push(
+      ...results.filter(Boolean)
+    );
+
+    if (
+      verified.length >=
+      VERIFY_LIMIT
+    ) {
+      break;
+    }
+  }
+
+  return verified.slice(
+    0,
+    VERIFY_LIMIT
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/* MIDDLEWARE                                                                 */
+/* -------------------------------------------------------------------------- */
+
+export const platformSearchMiddleware =
+  async (req, res, next) => {
+    const query = String(
+      req.query?.query || ""
+    ).trim();
+
+    if (!query) {
+      return next();
+    }
+
+    try {
+      /*
+       * ================================================================
+       * 1. UNDERSTAND USER QUERY
+       * ================================================================
+       *
+       * Gemini is used for interpretation only.
+       *
+       * The ORIGINAL query remains the strongest
+       * relevance signal.
+       */
+
+      let interpretedQuery =
+        query;
+
+      let intent = "";
+
+      try {
+        const aiResult =
+          await understandLibrarySearch(
+            query
+          );
+
+        if (
+          aiResult?.success &&
+          aiResult.searchQuery
+        ) {
+          interpretedQuery =
+            aiResult.searchQuery;
+
+          intent =
+            aiResult.intent || "";
+
+          console.log(
+            `SMART SEARCH: "${query}" -> "${interpretedQuery}"`
+          );
+        }
+      } catch (error) {
+        console.warn(
+          "SMART SEARCH AI FALLBACK:",
+          error?.message ||
+            error
+        );
+      }
+
+      const signals =
+        detectSignals(query);
+
+      /*
+       * We also inspect the interpreted
+       * query for additional signals.
+       */
+      const interpretedSignals =
+        detectSignals(
+          interpretedQuery
+        );
+
+      signals.domains =
+        unique([
+          ...(signals.domains ||
+            []),
+          ...(interpretedSignals.domains ||
+            []),
+        ]);
+
+      signals.difficulties =
+        unique([
+          ...(signals.difficulties ||
+            []),
+          ...(interpretedSignals.difficulties ||
+            []),
+        ]);
+
+      signals.moods =
+        unique([
+          ...(signals.moods || []),
+          ...(interpretedSignals.moods ||
+            []),
+        ]);
+
+      /*
+       * ================================================================
+       * 2. LOAD LOCAL CATALOGUE
+       * ================================================================
+       */
+
+      const localBooks =
+        await Book.find({})
+          .populate(
+            "library",
+            "name location"
+          )
+          .select(
+            [
+              "title",
+              "author",
+              "isbn",
+              "category",
+              "description",
+              "summary",
+              "topics",
+              "subjects",
+              "themes",
+              "skills",
+              "prerequisites",
+              "learningOutcomes",
+              "targetAudience",
+              "difficulty",
+              "intelligence",
+              "language",
+              "rating",
+              "source",
+              "sourceId",
+              "yearOfPublication",
+              "coverImageUrl",
+              "quantity",
+              "availability",
+              "library",
+              "readUrl",
+              "infoUrl",
+              "accessSources",
+              "accessStatus",
+            ].join(" ")
+          )
+          .lean();
+
+      /*
+       * ================================================================
+       * 3. SCORE LOCAL BOOKS USING ORIGINAL QUERY
+       * ================================================================
+       */
+
+      const rankedLocal =
+        localBooks
+          .map((book) => ({
+            book,
+            score: scoreBook(
+              book,
+              query,
+              interpretedQuery,
+              signals
+            ),
+          }))
+          .filter(
+            (item) =>
+              isRelevantEnough(
+                item.book,
+                item.score,
+                query,
+                signals
+              )
+          )
+          .sort(
+            (a, b) =>
+              b.score -
+              a.score
+          )
+          .slice(
+            0,
+            LOCAL_CANDIDATE_LIMIT
+          )
+          .map(
+            (item) => item.book
+          );
+
+      /*
+       * ================================================================
+       * 4. VERIFY RELEVANT LOCAL BOOKS
+       * ================================================================
+       */
+
+      const verifiedLocal =
+        await verifyCandidates(
+          rankedLocal
+        );
+
+      /*
+       * ================================================================
+       * 5. SEARCH GUTENBERG WITH THE REAL USER QUERY
+       * ================================================================
+       */
+
+      let gutenbergBooks = [];
+
+      try {
+        gutenbergBooks =
+          await searchGutenberg(
+            query,
+            {
+              limit:
+                GUTENBERG_LIMIT,
+            }
+          );
+      } catch (error) {
+        console.warn(
+          "GUTENBERG SEARCH FALLBACK:",
+          error.message
+        );
+
+        gutenbergBooks = [];
+      }
+
+      /*
+       * ================================================================
+       * 6. FILTER GUTENBERG RESULTS TOO
+       * ================================================================
+       */
+
+      const relevantGutenberg =
+        gutenbergBooks
+          .map((book) => ({
+            book,
+            score: scoreBook(
+              book,
+              query,
+              interpretedQuery,
+              signals
+            ),
+          }))
+          .filter(
+            (item) =>
+              isRelevantEnough(
+                item.book,
+                item.score,
+                query,
+                signals
+              )
+          )
+          .sort(
+            (a, b) =>
+              b.score -
+              a.score
+          )
+          .map(
+            (item) => item.book
+          );
+
+      /*
+       * ================================================================
+       * 7. MERGE
+       * ================================================================
+       */
+
+      const verifiedBooks =
+        uniqueBooks([
+          ...verifiedLocal,
+          ...relevantGutenberg,
+        ]);
+
+      /*
+       * ================================================================
+       * 8. FINAL RELEVANCE RANKING
+       * ================================================================
+       */
+
+      const finalResults =
+        verifiedBooks
+          .map((book) => ({
+            book,
+            score: scoreBook(
+              book,
+              query,
+              interpretedQuery,
+              signals
+            ),
+          }))
+          .filter(
+            (item) =>
+              isRelevantEnough(
+                item.book,
+                item.score,
+                query,
+                signals
+              )
+          )
+          .sort(
+            (a, b) =>
+              b.score -
+              a.score
+          )
+          .map(
+            (item) => item.book
+          );
+
+      /*
+       * ================================================================
+       * 9. SUCCESS
+       * ================================================================
+       */
+
+      if (finalResults.length) {
+        return res.status(200).json({
+          success: true,
+
+          query,
+
+          interpretedQuery,
+
+          intent,
+
+          availabilityStatus:
+            "available",
+
+          count:
+            finalResults.length,
+
+          books:
+            finalResults
+              .slice(0, 20)
+              .map(cleanBook),
+
+          /*
+           * IMPORTANT:
+           *
+           * Search results are NOT personalized
+           * recommendation results.
+           */
+          recommendations: [],
+
+          providers: {
+            local:
+              verifiedLocal.length >
+              0,
+
+            gutenberg:
+              relevantGutenberg.length >
+              0,
+          },
+        });
+      }
+
+      /*
+       * ================================================================
+       * 10. NO MATCH
+       * ================================================================
+       *
+       * DO NOT:
+       *
+       * - search Gutenberg with ""
+       * - fetch popular books
+       * - return random classics
+       * - return random high-rated books
+       *
+       * Search must remain search.
+       */
+
+      console.log(
+        `SMART SEARCH: no relevant catalogue match for "${query}"`
+      );
+
+      return res.status(200).json({
+        success: true,
+
+        query,
+
+        interpretedQuery,
+
+        intent,
+
+        availabilityStatus:
+          "unavailable",
+
+        searchedTitle: query,
+
+        count: 0,
+
+        books: [],
+
+        recommendations: [],
+
+        providers: {
+          local:
+            verifiedLocal.length >
+            0,
+
+          gutenberg:
+            relevantGutenberg.length >
+            0,
+        },
+      });
+    } catch (error) {
+      /*
+       * ================================================================
+       * REAL SERVER / DATABASE FAILURE
+       * ================================================================
+       */
+
+      console.error(
+        "PLATFORM SEARCH ERROR:",
+        error
+      );
+
+      return res.status(503).json({
+        success: false,
+
+        availabilityStatus:
+          "unknown",
+
+        message:
+          "LIBRIS search is temporarily unavailable. Please try again.",
+
+        books: [],
+
+        recommendations: [],
+      });
+    }
+  };

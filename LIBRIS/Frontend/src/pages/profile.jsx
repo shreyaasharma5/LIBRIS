@@ -20,7 +20,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 
-const API = "http://localhost:5000";
+const API = "http://localhost:5001";
 
 const Profile = () => {
   const navigate = useNavigate();

@@ -40,3 +40,5 @@ LIBRIS.zip
 # Duplicate local Git configuration files
 Backend/.gitignore
 Frontend/.gitignore
+# Keep safe environment templates in version control
+!.env.example

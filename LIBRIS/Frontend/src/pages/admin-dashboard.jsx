@@ -21,7 +21,7 @@ const AdminDashboard = () => {
   
   const fetchLibraries = async () => {
     try {
-      const response = await axios.get("http://localhost:5000/api/libraries");
+      const response = await axios.get("http://localhost:5001/api/libraries");
   
       
       if (response.data.success && response.data.libraries) {
@@ -53,7 +53,7 @@ const AdminDashboard = () => {
         setAlert({ type: "error", message: "Unauthorized! Please login again." });
         return;
       }
-      const response = await axios.post("http://localhost:5000/api/admin/add-library", {
+      const response = await axios.post("http://localhost:5001/api/admin/add-library", {
         name: formData.name,
         location: formData.location,
         contactNumber: formData.contactNumber,

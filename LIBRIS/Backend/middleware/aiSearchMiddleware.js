@@ -70,9 +70,10 @@ export const aiSearchMiddleware = async (req, res, next) => {
     const result = await understandLibrarySearch(originalQuery);
 
     if (result.success && result.searchQuery) {
-      req.librisOriginalQuery = originalQuery;
-      req.librisAiIntent = result.intent || "";
-      req.query.query = result.searchQuery;
+    req.librisOriginalQuery = originalQuery;
+    req.librisAiSearchQuery = result.searchQuery;
+    req.librisAiIntent = result.intent || "";
+    req.query.query = result.searchQuery;
 
       console.log(
         `AI SEARCH: "${originalQuery}" -> "${result.searchQuery}"`
