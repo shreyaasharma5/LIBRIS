@@ -1,0 +1,32 @@
+{
+  "name": "library",
+  "version": "1.0.0",
+  "description": "LIBRIS - AI-powered personalized reading and learning ecosystem",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "test": "node --check middleware/platformSearchMiddleware.js && node --check services/accessVerificationService.js && node --check services/learningPathService.js && node --check scripts/migrateGutenbergAccess.js && node --check scripts/repairLearningPaths.js && node --check scripts/repairLibrisDemo.js && node --test features/featureRelevance.test.js",
+    "dev": "nodemon index.js",
+    "seed:books": "node seedBooks.js",
+    "seed:educational": "node seedEducationalResources.js",
+    "catalog:expand": "node scripts/expandGutenbergCollection.js",
+    "catalog:educational": "node seedEducationalResources.js",
+    "catalog:openstax": "node scripts/expandOpenStaxCollection.js",
+    "migrate:gutenberg-access": "node scripts/migrateGutenbergAccess.js",
+    "repair:learning-paths": "node scripts/repairLearningPaths.js",
+    "repair:libris-demo": "node scripts/repairLibrisDemo.js"
+  },
+  "author": "Libris",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-async-handler": "^1.2.0",
+    "google-auth-library": "^11.2.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.12.1",
+    "nodemon": "^3.1.9"
+  }
+}
