@@ -1,3 +1,4 @@
+
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
@@ -16,30 +17,64 @@ import journeyRoutes from "./routes/journeyRoutes.js";
 import learningRoutes from "./routes/learningRoutes.js";
 import { platformSearchMiddleware } from "./middleware/platformSearchMiddleware.js";
 
+// Validate required environment variables
 const requiredEnv = ["MONGO_URI", "JWT_SECRET"];
+
 for (const key of requiredEnv) {
   const value = process.env[key]?.trim();
+
   if (!value || value.startsWith("replace_with_")) {
-    console.error(`\nLIBRIS CONFIGURATION ERROR: ${key} is missing or still has its example placeholder.`);
-    console.error("Copy Backend/.env.example to Backend/.env and fill in all required values.\n");
+    console.error(
+      `\nLIBRIS CONFIGURATION ERROR: ${key} is missing or still has its example placeholder.`
+    );
+    console.error(
+      "Copy Backend/.env.example to Backend/.env and fill in all required values.\n"
+    );
     process.exit(1);
   }
 }
 
 const app = express();
+
 app.disable("x-powered-by");
-app.use(cors({
-  origin: ["http://localhost:5173", "http://127.0.0.1:5173"],
-}));
+
+// CORS configuration for local and production frontend
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  process.env.FRONTEND_URL,
+].filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error("Not allowed by LIBRIS CORS"));
+      }
+    },
+    credentials: true,
+  })
+);
+
 app.use(express.json({ limit: "1mb" }));
 
+// Health check routes
 app.get("/", (_req, res) => {
-  res.status(200).json({ service: "LIBRIS API", status: "ok" });
-});
-app.get("/api/health", (_req, res) => {
-  res.status(200).json({ status: "ok" });
+  res.status(200).json({
+    service: "LIBRIS API",
+    status: "ok",
+  });
 });
 
+app.get("/api/health", (_req, res) => {
+  res.status(200).json({
+    status: "ok",
+  });
+});
+
+// API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/libraries", libraryRoutes);
 app.use("/api/books/search/global", platformSearchMiddleware);
@@ -53,37 +88,65 @@ app.use("/api/smart-reading", smartReadingRoutes);
 app.use("/api/learning", learningRoutes);
 app.use("/api/journey", journeyRoutes);
 
+// Global error handler
 app.use((err, _req, res, _next) => {
   console.error("LIBRIS API error:", err);
+
   const status = Number(err.status || err.statusCode) || 500;
+
   res.status(status).json({
-    message: status >= 500 ? "A server error occurred. Check the Backend terminal." : err.message,
+    message:
+      status >= 500
+        ? "A server error occurred. Check the Backend terminal."
+        : err.message,
   });
 });
 
+// Render automatically provides PORT
 const PORT = Number(process.env.PORT) || 5001;
 
+// Connect database and start server
 try {
   await connectDB();
+
   app.listen(PORT, () => {
-    console.log(`LIBRIS API is running at http://localhost:${PORT}`);
+    console.log(`LIBRIS API is running on port ${PORT}`);
     console.log("MongoDB connection is ready.");
   });
 } catch (error) {
   console.error("LIBRIS could not start because MongoDB connection failed.");
-  console.error("MongoDB error:", error?.name || "UnknownError", error?.code || "");
-  console.error("Details:", error?.message || "No error message was provided.");
+  console.error(
+    "MongoDB error:",
+    error?.name || "UnknownError",
+    error?.code || ""
+  );
+  console.error(
+    "Details:",
+    error?.message || "No error message was provided."
+  );
 
-  // Mongoose may wrap the underlying network/TLS/authentication error in a
-  // server-selection error. Print safe per-server diagnostics, never the URI.
+  // Safe MongoDB server diagnostics
   const serverDescriptions = error?.reason?.servers;
-  if (serverDescriptions && typeof serverDescriptions[Symbol.iterator] === "function") {
+
+  if (
+    serverDescriptions &&
+    typeof serverDescriptions[Symbol.iterator] === "function"
+  ) {
     for (const [address, server] of serverDescriptions) {
       const serverError = server?.error;
+
       if (serverError) {
-        console.error(`MongoDB server ${address}:`, serverError.name || "Error", serverError.code || "", serverError.message || "");
+        console.error(
+          `MongoDB server ${address}:`,
+          serverError.name || "Error",
+          serverError.code || "",
+          serverError.message || ""
+        );
       } else {
-        console.error(`MongoDB server ${address}:`, server?.type || "No server description");
+        console.error(
+          `MongoDB server ${address}:`,
+          server?.type || "No server description"
+        );
       }
     }
   }
