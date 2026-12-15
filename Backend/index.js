@@ -42,19 +42,39 @@ app.disable("x-powered-by");
 const allowedOrigins = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
-  process.env.FRONTEND_URL,
-].filter(Boolean);
+  "https://libris-frontend-five.vercel.app",
+  "https://libris-frontend-h8j8n2iqu-shreya-sharma1.vercel.app",
+  "https://libris-frontend-git-backup-local-clean-libris-shreya-sharma1.vercel.app",
+  ...(process.env.FRONTEND_URL || "")
+    .split(",")
+    .map((url) => url.trim().replace(/\/+$/, ""))
+    .filter(Boolean),
+];
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error("Not allowed by LIBRIS CORS"));
+      const isAllowedVercelDeployment =
+        origin &&
+        /^https:\/\/libris-frontend(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(
+          origin
+        );
+
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        isAllowedVercelDeployment
+      ) {
+        return callback(null, true);
       }
+
+      console.warn("Blocked CORS origin:", origin);
+      return callback(new Error("Not allowed by LIBRIS CORS"));
     },
     credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    optionsSuccessStatus: 204,
   })
 );
 
