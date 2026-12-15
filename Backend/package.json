@@ -1,4 +1,6 @@
 {
+  "engines": {
+  "node": "22.x"},
   "name": "library",
   "version": "1.0.0",
   "description": "LIBRIS - AI-powered personalized reading and learning ecosystem",
